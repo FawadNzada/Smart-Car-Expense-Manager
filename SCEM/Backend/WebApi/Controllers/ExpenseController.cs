@@ -13,6 +13,8 @@ using Core.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
+using WebApi.DTOs;
+
 namespace WebApi.Controllers;
 
 [Authorize(Policy = "NormalUser")]
@@ -26,32 +28,6 @@ public class ExpenseController : ControllerBase
     {
         _uow = uow;
     }
-
-    // =========================================
-    // DTOs
-    // =========================================
-
-    public record ExpenseDto(
-        int Id,
-        string Category,
-        decimal Amount,
-        string Date,
-        string PaidBy,
-        string VehicleName,
-        string LicensePlate,
-        int? TripId,
-        string TripRoute,
-        string Notes
-    );
-
-    public record ExpenseInputDto(
-        string LicensePlate,
-        string Category,
-        decimal Amount,
-        string Date,
-        int? TripId,
-        string? Notes
-    );
 
     // =========================================
     // ENTITY -> DTO

@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Persistence;
+using WebApi.DTOs;
 
 namespace WebApi.Controllers;
 
@@ -25,33 +26,6 @@ public class DebtController : ControllerBase
     {
         _db = db;
     }
-
-    // =========================================
-    // DTOs
-    // =========================================
-
-    public record DebtDto(
-        int Id,
-        int ExpenseId,
-        string Category,
-        int DebtorId,
-        string Debtor,
-        int CreditorId,
-        string Creditor,
-        decimal Amount,
-        bool IsPaid,
-        DateTime? PaidAt
-    );
-
-    public record CreateDebtDto(
-        int ExpenseId,
-        int DebtorId,
-        decimal Amount
-    );
-
-    public record PaymentStatusDto(
-        bool IsPaid
-    );
 
     // =========================================
     // KEYCLOAK USER
