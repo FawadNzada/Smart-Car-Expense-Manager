@@ -2,393 +2,242 @@ import { Component, inject } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import Keycloak from 'keycloak-js';
 
-import {
-  GroupMember,
-  GroupService
-} from '../../services/group.service';
-
+import { Group, GroupMember, GroupService } from '../../services/group.service';
 import { VehicleService } from '../../services/vehicle.service';
 
 @Component({
   selector: 'app-group-details',
   standalone: true,
-  imports: [
-    RouterLink,
-    FormsModule
-  ],
+  imports: [RouterLink, FormsModule],
   templateUrl: './group-details.component.html',
-  styleUrls: ['./group-details.component.css']
+  styleUrls: ['./group-details.component.css'],
+  // Ergänzungen für das Mitgliederformular, ohne die vorhandene CSS-Datei zu ändern.
+  styles: [`
+    .member-add-form {
+      display: flex;
+      align-items: stretch;
+      gap: 9px;
+      padding: 15px 18px;
+      border-bottom: 1px solid rgba(255,255,255,.07);
+    }
+    .member-email-input {
+      min-width: 0;
+      flex: 1;
+      padding: 12px;
+      border: 1px solid rgba(224,170,54,.22);
+      border-radius: 8px;
+      outline: 0;
+      background: #111516;
+      color: #f2f2f2;
+      font: inherit;
+      font-size: 12px;
+    }
+    .member-email-input:focus { border-color: #d9a83b; }
+    .member-add-btn {
+      padding: 0 15px;
+      min-height: 42px;
+      border: 0;
+      border-radius: 8px;
+      background: linear-gradient(135deg,#f2c354,#bd7e16);
+      color: #14100a;
+      font: inherit;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .member-add-btn:disabled { opacity: .5; cursor: not-allowed; }
+    .member-remove-btn {
+      flex: 0 0 auto;
+      padding: 8px 10px;
+      border: 1px solid rgba(239,68,68,.25);
+      border-radius: 8px;
+      background: rgba(239,68,68,.08);
+      color: #ef7777;
+      font: inherit;
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .member-remove-btn:disabled { opacity: .5; cursor: not-allowed; }
+    .member-message { margin: 10px 18px; font-size: 11px; line-height: 1.5; }
+    .member-message.error { color: #ff8989; }
+    .member-message.success { color: #8ad4a3; }
+    .member-note { margin: 12px 18px; color: #81888b; font-size: 10px; }
+    .member-info span { overflow-wrap: anywhere; }
+    @media (max-width: 620px) {
+      .member-add-form { flex-direction: column; }
+      .member-add-btn { min-height: 42px; }
+    }
+  `]
 })
 export class GroupDetailsComponent {
-
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-
   private readonly groupService = inject(GroupService);
   private readonly vehicleService = inject(VehicleService);
+  private readonly keycloak = inject(Keycloak);
 
-  // =========================================
-  // GRUPPE LÖSCHEN
-  // =========================================
+  // Die E-Mail des angemeldeten Keycloak-Benutzers ermitteln.
+  // Ohne sichere Zuordnung bleiben Verwaltungsaktionen ausgeblendet.
+  private currentUserEmail = (this.keycloak.tokenParsed?.['email'] ?? '')
+    .trim().toLowerCase();
+
+  constructor() {
+    // Fallback, falls der E-Mail-Claim nicht im Token enthalten ist.
+    if (!this.currentUserEmail && this.keycloak.authenticated) {
+      void this.keycloak.loadUserProfile().then(profile => {
+        this.currentUserEmail = (profile.email ?? '').trim().toLowerCase();
+      }).catch(() => {
+        // Keine Freigabe von Owner-Funktionen ohne bestätigte Identität.
+      });
+    }
+  }
 
   showDeleteModal = false;
   isDeleting = false;
   errorMessage = '';
 
-  // =========================================
-  // MITGLIEDER VERWALTEN
-  // =========================================
-
-  showAddMemberForm = false;
-
   memberEmail = '';
-
   isAddingMember = false;
-  isRemovingMember = false;
+  removingMemberId: number | null = null;
+  memberError = '';
+  memberSuccess = '';
 
-  memberToRemove: GroupMember | null = null;
-
-  memberErrorMessage = '';
-  memberSuccessMessage = '';
-
-  // =========================================
-  // GRUPPE LADEN
-  // =========================================
-
-  get group() {
-
-    const id = Number(
-      this.route.snapshot.paramMap.get('id')
-    );
-
+  get group(): Group | undefined {
+    const id = Number(this.route.snapshot.paramMap.get('id'));
     return this.groupService.findGroup(id);
   }
 
-  // =========================================
-  // GRUPPENMITGLIEDER
-  // =========================================
+  // Nur der tatsächliche Gruppenbesitzer darf Verwaltungsaktionen sehen.
+  get canManageGroup(): boolean {
+    const email = this.currentUserEmail;
+    const members = this.group?.memberDetails ?? [];
 
-  get members(): GroupMember[] {
+    if (!email) return false;
 
-    return this.group?.memberDetails ?? [];
-  }
-
-  get memberCount(): number {
-
-    return this.members.length;
-  }
-
-  // =========================================
-  // ZUGEORDNETE FAHRZEUGE
-  // =========================================
-
-  get assignedVehicles() {
-
-    const group = this.group;
-
-    if (!group) {
-      return [];
-    }
-
-    return this.vehicleService.vehicles.filter(
-      vehicle =>
-        group.vehicleLicensePlates.some(
-          plate =>
-            plate.toLowerCase() ===
-            vehicle.licensePlate.toLowerCase()
-        )
+    return members.some(member =>
+      member.isOwner === true &&
+      (member.email ?? '').trim().toLowerCase() === email
     );
   }
 
-  // =========================================
-  // MITGLIEDERNAMEN ANZEIGEN
-  // =========================================
+  get assignedVehicles() {
+    const group = this.group;
+    if (!group) return [];
+
+    return this.vehicleService.vehicles.filter(vehicle =>
+      group.vehicleLicensePlates.some(plate =>
+        plate.toLowerCase() === vehicle.licensePlate.toLowerCase()
+      )
+    );
+  }
 
   memberName(member: GroupMember): string {
-
-    const name = [
-      member.firstName,
-      member.lastName
-    ]
-      .filter(Boolean)
-      .join(' ')
-      .trim();
-
-    return name || member.email;
+    return [member.firstName, member.lastName].filter(Boolean).join(' ').trim()
+      || member.email;
   }
-
-  // =========================================
-  // FORMULAR ÖFFNEN
-  // =========================================
-
-  openAddMemberForm(): void {
-
-    this.showAddMemberForm = true;
-
-    this.memberEmail = '';
-    this.memberErrorMessage = '';
-    this.memberSuccessMessage = '';
-  }
-
-  // =========================================
-  // FORMULAR SCHLIESSEN
-  // =========================================
-
-  closeAddMemberForm(): void {
-
-    if (this.isAddingMember) {
-      return;
-    }
-
-    this.showAddMemberForm = false;
-    this.memberEmail = '';
-    this.memberErrorMessage = '';
-  }
-
-  // =========================================
-  // MITGLIED HINZUFÜGEN
-  // =========================================
 
   async addMember(): Promise<void> {
-
-    if (this.isAddingMember) {
+    if (!this.canManageGroup) {
+      this.memberError = 'Only the group owner can manage members.';
       return;
     }
-
+    if (this.isAddingMember) return;
     const group = this.group;
-
-    if (!group) {
-      return;
-    }
-
-    this.memberErrorMessage = '';
-    this.memberSuccessMessage = '';
-
     const email = this.memberEmail.trim();
+    if (!group) return;
 
-    if (!email) {
+    this.memberError = '';
+    this.memberSuccess = '';
 
-      this.memberErrorMessage =
-        'Please enter an email address.';
-
-      return;
-    }
-
-    const emailPattern =
-      /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-    if (!emailPattern.test(email)) {
-
-      this.memberErrorMessage =
-        'Please enter a valid email address.';
-
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      this.memberError = 'Please enter a valid email address.';
       return;
     }
 
     this.isAddingMember = true;
-
     try {
-
-      await this.groupService.addMemberInBackend(
-        group,
-        email
-      );
-
+      await this.groupService.addMemberInBackend(group, email);
+      await this.groupService.loadMembersInBackend(group);
       this.memberEmail = '';
-      this.showAddMemberForm = false;
-
-      this.memberSuccessMessage =
-        'Member added successfully.';
-
+      this.memberSuccess = 'Member added successfully.';
     } catch (error) {
-
-      console.error(
-        'Error adding member:',
-        error
-      );
-
-      if (error instanceof HttpErrorResponse) {
-
-        if (error.status === 404) {
-
-          this.memberErrorMessage =
-            'This user does not have an SCEM account yet.';
-
-        } else if (error.status === 409) {
-
-          this.memberErrorMessage =
-            'This user is already a member or the group owner.';
-
-        } else if (error.status === 401) {
-
-          this.memberErrorMessage =
-            'Your session has expired. Please log in again.';
-
-        } else {
-
-          this.memberErrorMessage =
-            'Could not add member. Please try again.';
-        }
-
-      } else {
-
-        this.memberErrorMessage =
-          'Could not add member. Please try again.';
-      }
-
+      console.error('Could not add group member:', error);
+      this.memberError = this.memberErrorText(error, 'Could not add member.');
     } finally {
-
       this.isAddingMember = false;
     }
   }
 
-  // =========================================
-  // MITGLIED ENTFERNEN - BESTÄTIGUNG ÖFFNEN
-  // =========================================
-
-  requestRemoveMember(member: GroupMember): void {
-
-    this.memberToRemove = member;
-
-    this.memberErrorMessage = '';
-    this.memberSuccessMessage = '';
-  }
-
-  // =========================================
-  // MITGLIED ENTFERNEN - ABBRECHEN
-  // =========================================
-
-  cancelRemoveMember(): void {
-
-    if (this.isRemovingMember) {
-      return;
-    }
-
-    this.memberToRemove = null;
-  }
-
-  // =========================================
-  // MITGLIED DAUERHAFT ENTFERNEN
-  // =========================================
-
-  async confirmRemoveMember(): Promise<void> {
-
-    if (this.isRemovingMember) {
-      return;
-    }
-
+  async removeMember(member: GroupMember): Promise<void> {
     const group = this.group;
-    const member = this.memberToRemove;
+    if (!this.canManageGroup || !group || member.isOwner || this.removingMemberId !== null) return;
 
-    if (!group || !member) {
-      return;
-    }
+    if (!window.confirm(`Remove ${this.memberName(member)} from the group?`)) return;
 
-    this.isRemovingMember = true;
-
-    this.memberErrorMessage = '';
-    this.memberSuccessMessage = '';
+    this.memberError = '';
+    this.memberSuccess = '';
+    this.removingMemberId = member.userId;
 
     try {
-
-      await this.groupService.removeMemberInBackend(
-        group,
-        member.userId
-      );
-
-      this.memberToRemove = null;
-
-      this.memberSuccessMessage =
-        'Member removed successfully.';
-
+      await this.groupService.removeMemberInBackend(group, member.userId);
+      await this.groupService.loadMembersInBackend(group);
+      this.memberSuccess = 'Member removed successfully.';
     } catch (error) {
-
-      console.error(
-        'Error removing member:',
-        error
-      );
-
-      this.memberErrorMessage =
-        'Could not remove member. Please try again.';
-
-      this.memberToRemove = null;
-
+      console.error('Could not remove group member:', error);
+      this.memberError = this.memberErrorText(error, 'Could not remove member.');
     } finally {
-
-      this.isRemovingMember = false;
+      this.removingMemberId = null;
     }
   }
 
-  // =========================================
-  // GRUPPE DAUERHAFT LÖSCHEN
-  // =========================================
+  private memberErrorText(error: unknown, fallback: string): string {
+    if (error instanceof HttpErrorResponse) {
+      if (error.status === 0) return 'Backend unavailable. Please start the API.';
+      if (error.status === 403) return 'Only the group owner can manage members.';
+      if (error.status === 409) return 'This person is already a member of the group.';
+      if (error.status === 404) {
+        return 'User not found in SCEM, group not found or no permission. ' +
+          'The other person must register and use SCEM first.';
+      }
+    }
+    return fallback;
+  }
 
   async deleteGroup(): Promise<void> {
-
-    if (this.isDeleting) {
+    if (!this.canManageGroup) {
+      this.showDeleteModal = false;
+      this.errorMessage = 'Only the group owner can delete this group.';
       return;
     }
+    if (this.isDeleting) return;
 
     const group = this.group;
-
     if (!group) {
-
       this.errorMessage = 'Group not found.';
       return;
     }
 
     this.isDeleting = true;
     this.errorMessage = '';
-
     try {
-
-      await this.groupService.deleteGroupInBackend(
-        group
-      );
-
+      await this.groupService.deleteGroupInBackend(group);
       this.showDeleteModal = false;
-
-      await this.router.navigate([
-        '/groups'
-      ]);
-
+      await this.router.navigate(['/groups']);
     } catch (error) {
-
-      console.error(
-        'Error deleting group:',
-        error
-      );
-
-      this.errorMessage =
-        'Could not delete group. Please try again.';
-
+      console.error('Error deleting group:', error);
+      this.errorMessage = 'Could not delete group. Please try again.';
       alert(this.errorMessage);
-
     } finally {
-
       this.isDeleting = false;
     }
   }
 
-  // =========================================
-  // INITIALEN ANZEIGEN
-  // =========================================
-
   initials(name: string): string {
-
     const parts = name.trim().split(/\s+/);
-
-    if (parts.length === 1) {
-
-      return parts[0]
-        .charAt(0)
-        .toUpperCase();
-    }
-
-    return (
-      parts[0].charAt(0) +
-      parts[parts.length - 1].charAt(0)
-    ).toUpperCase();
+    if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+    return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
   }
 }

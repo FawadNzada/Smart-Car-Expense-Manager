@@ -223,4 +223,96 @@
 
   </div>
 
+
+
+  <!-- DEBT OPTIMIZATION: NON-BINDING PREVIEW -->
+  <section aria-label="Debt optimization">
+
+    <div class="debts-header">
+      <div>
+        <span class="eyebrow">PAYMENT OPTIMIZATION</span>
+        <h2>Optimized Payments</h2>
+        <p>Suggested transfers only. No payments are made and no saved debts are changed.</p>
+      </div>
+    </div>
+
+    <div class="debt-filter-bar">
+      <button type="button" class="debt-filter-btn"
+        [class.debt-filter-active]="optimizationMode === 'mine'"
+        [disabled]="optimizationLoading"
+        (click)="loadOptimization('mine')">My Open Debts</button>
+
+      <button type="button" class="debt-filter-btn"
+        [class.debt-filter-active]="optimizationMode === 'demo'"
+        [disabled]="optimizationLoading"
+        (click)="loadOptimization('demo')">Demo Example</button>
+    </div>
+
+    @if (optimizationMode === 'mine') {
+      <p>Only debts involving your account are included. This is not yet a complete group-wide settlement.</p>
+    } @else {
+      <p><strong>Demo data:</strong> the following amounts are fictional and are not saved in SQLite.</p>
+    }
+
+    @if (optimizationLoading) {
+      <div class="empty-state">
+        <h3>Calculating optimized payments...</h3>
+      </div>
+    } @else if (optimizationError) {
+      <div class="empty-state" role="alert">
+        <h3>Optimization unavailable</h3>
+        <p>{{ optimizationError }}</p>
+        <button type="button" class="debt-filter-btn"
+          (click)="loadOptimization()">Try Again</button>
+      </div>
+    } @else {
+      @if (optimization; as result) {
+      <div class="summary-grid">
+        <div class="summary-card">
+          <span>Original Transfers</span>
+          <strong>{{ result.originalTransfers }}</strong>
+        </div>
+        <div class="summary-card">
+          <span>Optimized Transfers</span>
+          <strong>{{ result.optimizedTransfers }}</strong>
+        </div>
+        <div class="summary-card">
+          <span>Transfers Saved</span>
+          <strong>{{ result.transfersSaved }}</strong>
+        </div>
+      </div>
+
+      <p>Method: {{ result.algorithm }}</p>
+
+      <div class="debts-list">
+        @if (result.optimizedPayments.length === 0) {
+          <div class="empty-state">
+            <div class="empty-icon">€</div>
+            <h3>No payments to optimize</h3>
+            <p>There are currently no outstanding net amounts in this selection.</p>
+          </div>
+        } @else {
+          @for (payment of result.optimizedPayments; track $index) {
+            <div class="debt-card">
+              <div class="debt-icon open">€</div>
+              <div class="debt-main">
+                <div class="debt-title-row">
+                  <div>
+                    <h2>{{ payment.from }} <span>pays</span> {{ payment.to }}</h2>
+                    <p class="debt-description">Suggested transfer</p>
+                  </div>
+                  <div class="amount-area">
+                    <strong>{{ money(payment.amount) }}</strong>
+                    <span class="status-badge open">Preview</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          }
+        }
+      </div>
+      }
+    }
+  </section>
+
 </div>

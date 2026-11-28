@@ -7,6 +7,7 @@ export interface GroupMember {
   firstName: string;
   lastName: string;
   email: string;
+  isOwner?: boolean;
 }
 
 export interface Group {
@@ -14,6 +15,7 @@ export interface Group {
   name: string;
   description: string;
   owner: string;
+  ownerId?: number;
   createdAt: string;
   members: string[];
   vehicleLicensePlates: string[];
@@ -103,6 +105,7 @@ export class GroupService {
       name: group.name,
       description: group.description || '',
       owner: 'You',
+      ownerId: group.ownerId,
       createdAt: group.createdAt.slice(0, 10),
       members: [],
       vehicleLicensePlates:
@@ -315,6 +318,16 @@ export class GroupService {
   ): void {
 
     group.memberDetails = [...members];
+
+    // Das Backend markiert den Gruppenbesitzer mit isOwner.
+    const owner = members.find(member => member.isOwner === true);
+    if (owner) {
+      const ownerName = [owner.firstName, owner.lastName]
+        .filter(Boolean)
+        .join(' ')
+        .trim();
+      group.owner = ownerName || owner.email;
+    }
 
     group.members = members.map(member => {
 

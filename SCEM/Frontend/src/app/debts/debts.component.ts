@@ -1,9 +1,31 @@
 import { Component, inject, OnInit } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
 import { Router, RouterLink } from '@angular/router';
 
 import { Debt, DebtService } from '../../services/debt.service';
+
+interface OptimizationPayment {
+  from: string;
+  to: string;
+  amount: number;
+}
+
+interface OptimizationBalance {
+  person: string;
+  netAmount: number;
+}
+
+interface OptimizationResult {
+  originalTransfers: number;
+  optimizedTransfers: number;
+  transfersSaved: number;
+  algorithm: string;
+  originalPayments: OptimizationPayment[];
+  optimizedPayments: OptimizationPayment[];
+  netBalances: OptimizationBalance[];
+}
 
 @Component({
   selector: 'app-debts',
@@ -15,16 +37,24 @@ import { Debt, DebtService } from '../../services/debt.service';
 export class DebtsComponent implements OnInit {
   private readonly service = inject(DebtService);
   private readonly router = inject(Router);
+  private readonly http = inject(HttpClient);
 
   activeFilter: 'All' | 'Open' | 'Paid' = 'All';
   actionBusyId: number | null = null;
   actionError = '';
+
+  optimizationMode: 'mine' | 'demo' = 'mine';
+  optimization: OptimizationResult | null = null;
+  optimizationLoading = false;
+  optimizationError = '';
 
   ngOnInit(): void {
     // DebtService loads once on creation. Refresh when returning to this page.
     if (!this.service.isLoading) {
       void this.refreshDebts();
     }
+
+    void this.loadOptimization();
   }
 
   get isLoading(): boolean {
@@ -100,6 +130,28 @@ export class DebtsComponent implements OnInit {
     }
   }
 
+  // Only a preview: GET does not change saved debts or transfer money.
+  async loadOptimization(mode: 'mine' | 'demo' = this.optimizationMode): Promise<void> {
+    this.optimizationMode = mode;
+    this.optimizationLoading = true;
+    this.optimizationError = '';
+    this.optimization = null;
+
+    try {
+      this.optimization = await firstValueFrom(
+        this.http.get<OptimizationResult>(
+          `http://localhost:5123/Debt/optimization/${mode}`
+        )
+      );
+    } catch (error) {
+      console.error('Debt optimization could not be loaded:', error);
+      this.optimizationError =
+        'Optimization unavailable. Check the backend and your login.';
+    } finally {
+      this.optimizationLoading = false;
+    }
+  }
+
   async markAsPaid(debt: Debt): Promise<void> {
     await this.updatePaymentStatus(debt, true);
   }
@@ -118,6 +170,9 @@ export class DebtsComponent implements OnInit {
 
     try {
       await this.service.setDebtPaymentStatusInBackend(debt, isPaid);
+      if (this.optimizationMode === 'mine') {
+        await this.loadOptimization('mine');
+      }
     } catch (error) {
       console.error('Could not update payment status:', error);
 

@@ -3,20 +3,33 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Claims;
+using System.Threading.Tasks;
+using Core.Entities;
+using Microsoft.EntityFrameworkCore;
+using Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace WebApi.Controllers;
 
 /// <summary>
-/// Vorschau für optimierte Zahlungen. Es werden keine Daten gespeichert.
-/// Der Zugriff auf echte Gruppenschulden wird später separat angebunden.
+/// Zeigt optimierte Zahlungsvorschlaege. Demo und Preview verwenden Testdaten;
+/// mine verwendet offene, fuer den angemeldeten Benutzer sichtbare Schulden.
+/// Es werden keine Daten oder Zahlungsstaende veraendert.
 /// </summary>
 [Authorize(Policy = "NormalUser")]
 [ApiController]
 [Route("Debt/optimization")]
 public class DebtOptimizationController : ControllerBase
 {
+    private readonly ApplicationDbContext _db;
+
+    public DebtOptimizationController(ApplicationDbContext db)
+    {
+        _db = db;
+    }
+
     public record PaymentDto(string From, string To, decimal Amount);
 
     // Positiv: Person bekommt Geld. Negativ: Person schuldet Geld.
@@ -93,6 +106,70 @@ public class DebtOptimizationController : ControllerBase
             p.From.Trim(), p.To.Trim(), p.Amount)).ToList();
 
         return Ok(Optimize(cleaned));
+    }
+
+    // GET /Debt/optimization/mine
+    // Liest NUR offene Schulden, an denen der aktuelle Benutzer beteiligt ist.
+    // Keine automatische Umbuchung; der Vorschlag ist unverbindlich.
+    // Keine gruppenuebergreifende Gesamtabrechnung: Gruppenabgrenzung folgt separat.
+    [HttpGet("mine")]
+    public async Task<ActionResult<OptimizationResultDto>> Mine()
+    {
+        var keycloakId = User.FindFirst("sub")?.Value
+            ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        if (string.IsNullOrWhiteSpace(keycloakId))
+            return Unauthorized();
+
+        var userId = await _db.Set<Core.Entities.User>()
+            .AsNoTracking()
+            .Where(u => u.Username == $"keycloak:{keycloakId}")
+            .Select(u => (int?)u.Id)
+            .FirstOrDefaultAsync();
+
+        // Der aktuelle Benutzer besitzt noch keine lokale Benutzerzeile.
+        if (!userId.HasValue)
+            return Ok(Optimize(new List<PaymentDto>()));
+
+        var shares = await _db.Set<ExpenseShare>()
+            .AsNoTracking()
+            .Include(s => s.User)
+            .Include(s => s.Expense)
+                .ThenInclude(e => e!.PaidBy)
+            .Where(s => !s.IsPaid &&
+                (s.UserId == userId.Value ||
+                 s.Expense!.PaidById == userId.Value))
+            .OrderBy(s => s.Id)
+            .Take(101)
+            .ToListAsync();
+
+        // Begrenzung analog zur Testdatenvorschau.
+        if (shares.Count > 100)
+            return BadRequest("A maximum of 100 open debts is supported.");
+
+        var payments = new List<PaymentDto>();
+
+        foreach (var share in shares)
+        {
+            var debtor = share.User;
+            var creditor = share.Expense?.PaidBy;
+
+            // Ohne zwei verknuepfte Benutzer ist keine sichere Verrechnung moeglich.
+            if (debtor == null || creditor == null || share.Amount <= 0m)
+                continue;
+
+            // IDs sind wichtig: Verschiedene Personen koennen gleich heissen.
+            // Deshalb wird jeder Anzeigename um die unverwechselbare ID ergaenzt.
+            var debtorName = $"{debtor.FirstName} {debtor.LastName}".Trim();
+            var creditorName = $"{creditor.FirstName} {creditor.LastName}".Trim();
+
+            payments.Add(new PaymentDto(
+                $"{debtorName} (#{debtor.Id})",
+                $"{creditorName} (#{creditor.Id})",
+                share.Amount));
+        }
+
+        return Ok(Optimize(payments));
     }
 
     private static OptimizationResultDto Optimize(List<PaymentDto> payments)

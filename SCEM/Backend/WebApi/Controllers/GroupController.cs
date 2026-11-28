@@ -61,7 +61,8 @@ public class GroupController : ControllerBase
         int UserId,
         string FirstName,
         string LastName,
-        string Email
+        string Email,
+        bool IsOwner = false
     );
 
     // =========================================
@@ -121,7 +122,7 @@ public class GroupController : ControllerBase
     }
 
     // =========================================
-    // GET - ALLE EIGENEN GRUPPEN
+    // GET - GRUPPEN, DIE ICH BESITZE ODER DENEN ICH ANGEHOERE
     // =========================================
 
     [HttpGet]
@@ -135,7 +136,8 @@ public class GroupController : ControllerBase
         }
 
         var groups = await _uow.GroupRepository.GetNoTrackingAsync(
-            group => group.OwnerId == currentUser.Id,
+            group => group.OwnerId == currentUser.Id ||
+                     group.UserGroups.Any(membership => membership.UserId == currentUser.Id),
             query => query.OrderBy(group => group.Name),
             nameof(Group.Vehicles)
         );
@@ -159,10 +161,13 @@ public class GroupController : ControllerBase
 
         var group = await _uow.GroupRepository.GetByIdAsync(
             id,
-            nameof(Group.Vehicles)
+            nameof(Group.Vehicles),
+            nameof(Group.UserGroups)
         );
 
-        if (group is null || group.OwnerId != currentUser.Id)
+        if (group is null ||
+            (group.OwnerId != currentUser.Id &&
+             !group.UserGroups.Any(membership => membership.UserId == currentUser.Id)))
         {
             return NotFound();
         }
@@ -453,32 +458,43 @@ public class GroupController : ControllerBase
 
         var group = await _uow.GroupRepository.GetByIdAsync(
             id,
-            nameof(Group.UserGroups)
+            nameof(Group.UserGroups),
+            nameof(Group.Owner)
         );
 
-        if (group is null || group.OwnerId != currentUser.Id)
+        if (group is null ||
+            (group.OwnerId != currentUser.Id &&
+             !group.UserGroups.Any(membership => membership.UserId == currentUser.Id)))
         {
             return NotFound();
         }
 
+        // Besitzer gehoert zur Gruppe, auch ohne einen UserGroup-Eintrag.
+        var members = new List<GroupMemberDto>();
+        if (group.Owner is not null)
+        {
+            members.Add(ToMemberDto(group.Owner) with { IsOwner = true });
+        }
+
         var memberIds = group.UserGroups
             .Select(membership => membership.UserId)
+            .Where(userId => userId != group.OwnerId)
+            .Distinct()
             .ToList();
 
         if (memberIds.Count == 0)
         {
-            return Ok(new List<GroupMemberDto>());
+            return Ok(members);
         }
 
         var users = await _uow.UserRepository.GetNoTrackingAsync(
             user => memberIds.Contains(user.Id)
         );
 
-        var members = users
+        members.AddRange(users
             .OrderBy(user => user.FirstName)
             .ThenBy(user => user.LastName)
-            .Select(ToMemberDto)
-            .ToList();
+            .Select(ToMemberDto));
 
         return Ok(members);
     }
