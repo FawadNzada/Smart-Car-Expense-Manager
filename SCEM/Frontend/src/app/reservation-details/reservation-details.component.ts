@@ -8,6 +8,10 @@ import {
   ReservationService
 } from '../../services/reservation.service';
 
+// The API marks whether the current user owns this reservation.
+// A missing flag defaults to read-only (fail closed).
+type ReservationWithPermissions = Reservation & { canManage?: boolean };
+
 @Component({
   selector: 'app-reservation-details',
   standalone: true,
@@ -27,7 +31,11 @@ export class ReservationDetailsComponent implements OnInit {
   private readonly apiUrl =
     'http://localhost:5123/Reservation';
 
-  reservation?: Reservation;
+  reservation?: ReservationWithPermissions;
+
+  get canManageReservation(): boolean {
+    return this.reservation?.canManage === true;
+  }
 
   showCancelConfirmation = false;
 
@@ -72,7 +80,7 @@ export class ReservationDetailsComponent implements OnInit {
     try {
 
       this.reservation = await firstValueFrom(
-        this.http.get<Reservation>(
+        this.http.get<ReservationWithPermissions>(
           `${this.apiUrl}/${id}`
         )
       );
@@ -101,7 +109,7 @@ export class ReservationDetailsComponent implements OnInit {
 
   openCancelConfirmation(): void {
 
-    if (!this.reservation || this.isCancelling) {
+    if (!this.reservation || !this.canManageReservation || this.isCancelling) {
       return;
     }
 
@@ -144,7 +152,7 @@ export class ReservationDetailsComponent implements OnInit {
 
     const reservation = this.reservation;
 
-    if (!reservation) {
+    if (!reservation || !this.canManageReservation) {
       return;
     }
 

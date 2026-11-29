@@ -45,7 +45,8 @@ public class TripController : ControllerBase
         int StartMileage,
         int? EndMileage,
         string Status,
-        string Notes
+        string Notes,
+        bool CanManage
     );
 
     public record CreateTripDto(
@@ -78,7 +79,7 @@ public class TripController : ControllerBase
     // ENTITY -> DTO
     // =========================================
 
-    private static TripDto ToDto(Trip trip)
+    private static TripDto ToDto(Trip trip, int currentUserId)
     {
         var vehicle = trip.Vehicle;
         var driver = trip.Driver;
@@ -114,7 +115,8 @@ public class TripController : ControllerBase
             trip.StartMileage,
             trip.EndMileage,
             trip.Status,
-            trip.Notes ?? ""
+            trip.Notes ?? "",
+            trip.DriverId == currentUserId
         );
     }
 
@@ -144,6 +146,26 @@ public class TripController : ControllerBase
             );
 
         return users.FirstOrDefault();
+    }
+
+    // =========================================
+    // VEHICLES IN MY SHARED GROUPS
+    // =========================================
+
+    private async Task<int[]> GetSharedVehicleIdsAsync(int userId)
+    {
+        var groups = await _uow.GroupRepository.GetNoTrackingAsync(
+            group => group.OwnerId == userId ||
+                     group.UserGroups.Any(membership => membership.UserId == userId),
+            null,
+            nameof(Group.Vehicles)
+        );
+
+        return groups
+            .SelectMany(group => group.Vehicles)
+            .Select(vehicle => vehicle.Id)
+            .Distinct()
+            .ToArray();
     }
 
     // =========================================
@@ -251,7 +273,7 @@ public class TripController : ControllerBase
     }
 
     // =========================================
-    // GET - ALL OWN TRIPS
+    // GET - OWN TRIPS + TRIPS WITH SHARED GROUP VEHICLES
     // =========================================
 
     [HttpGet]
@@ -266,9 +288,12 @@ public class TripController : ControllerBase
             return Ok(new List<TripDto>());
         }
 
+        var sharedVehicleIds = await GetSharedVehicleIdsAsync(currentUser.Id);
+
         var trips =
             await _uow.TripRepository.GetNoTrackingAsync(
-                trip => trip.DriverId == currentUser.Id,
+                trip => trip.DriverId == currentUser.Id ||
+                        sharedVehicleIds.Contains(trip.VehicleId),
                 query => query
                     .OrderByDescending(trip => trip.Date)
                     .ThenByDescending(trip => trip.StartTime),
@@ -277,7 +302,7 @@ public class TripController : ControllerBase
             );
 
         return Ok(
-            trips.Select(ToDto).ToList()
+            trips.Select(trip => ToDto(trip, currentUser.Id)).ToList()
         );
     }
 
@@ -304,15 +329,22 @@ public class TripController : ControllerBase
                 nameof(Trip.Driver)
             );
 
-        if (
-            trip is null ||
-            trip.DriverId != currentUser.Id
-        )
+        if (trip is null)
         {
             return NotFound();
         }
 
-        return Ok(ToDto(trip));
+        if (trip.DriverId != currentUser.Id)
+        {
+            var sharedVehicleIds = await GetSharedVehicleIdsAsync(currentUser.Id);
+
+            if (!sharedVehicleIds.Contains(trip.VehicleId))
+            {
+                return NotFound();
+            }
+        }
+
+        return Ok(ToDto(trip, currentUser.Id));
     }
 
     // =========================================
@@ -466,7 +498,7 @@ public class TripController : ControllerBase
             return CreatedAtRoute(
                 "GetTripById",
                 new { id = trip.Id },
-                ToDto(created!)
+                ToDto(created!, currentUser.Id)
             );
         }
     }

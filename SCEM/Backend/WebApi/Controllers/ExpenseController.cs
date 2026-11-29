@@ -88,6 +88,26 @@ public class ExpenseController : ControllerBase
     }
 
     // =========================================
+    // GEMEINSAME FAHRZEUGE DER EIGENEN GRUPPEN
+    // =========================================
+
+    private async Task<List<int>> GetSharedVehicleIdsAsync(int userId)
+    {
+        var groups = await _uow.GroupRepository.GetNoTrackingAsync(
+            group => group.OwnerId == userId
+                || group.UserGroups.Any(membership => membership.UserId == userId),
+            null,
+            nameof(Group.Vehicles)
+        );
+
+        return groups
+            .SelectMany(group => group.Vehicles)
+            .Select(vehicle => vehicle.Id)
+            .Distinct()
+            .ToList();
+    }
+
+    // =========================================
     // VALIDATION
     // =========================================
 
@@ -143,9 +163,13 @@ public class ExpenseController : ControllerBase
             return Ok(new List<ExpenseDto>());
         }
 
+        // Eigene Ausgaben und Ausgaben gemeinsamer Gruppenfahrzeuge anzeigen.
+        var sharedVehicleIds = await GetSharedVehicleIdsAsync(currentUser.Id);
+
         var expenses =
             await _uow.ExpenseRepository.GetNoTrackingAsync(
-                expense => expense.PaidById == currentUser.Id,
+                expense => expense.PaidById == currentUser.Id
+                    || sharedVehicleIds.Contains(expense.VehicleId),
                 query => query.OrderByDescending(
                     expense => expense.Date
                 ),
@@ -179,12 +203,21 @@ public class ExpenseController : ControllerBase
                 nameof(Expense.Trip)
             );
 
-        if (
-            expense is null ||
-            expense.PaidById != currentUser.Id
-        )
+        if (expense is null)
         {
             return NotFound();
+        }
+
+        // Die zahlende Person oder Mitglieder ihrer gemeinsamen
+        // Fahrzeuggruppen dürfen die Ausgabe ansehen.
+        if (expense.PaidById != currentUser.Id)
+        {
+            var sharedVehicleIds = await GetSharedVehicleIdsAsync(currentUser.Id);
+
+            if (!sharedVehicleIds.Contains(expense.VehicleId))
+            {
+                return NotFound();
+            }
         }
 
         return Ok(ToDto(expense));

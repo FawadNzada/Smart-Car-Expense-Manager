@@ -41,7 +41,8 @@ public class ReservationController : ControllerBase
         string StartTime,
         string EndTime,
         string Status,
-        string Notes
+        string Notes,
+        bool CanManage
     );
 
     public record CreateReservationDto(
@@ -65,7 +66,7 @@ public class ReservationController : ControllerBase
     // RESERVATION -> DTO
     // =========================================
 
-    private static ReservationDto ToDto(Reservation reservation)
+    private static ReservationDto ToDto(Reservation reservation, int currentUserId)
     {
         var vehicle = reservation.Vehicle;
         var driver = reservation.Driver;
@@ -97,7 +98,8 @@ public class ReservationController : ControllerBase
                 CultureInfo.InvariantCulture
             ),
             reservation.Status,
-            reservation.Notes ?? ""
+            reservation.Notes ?? "",
+            reservation.DriverId == currentUserId
         );
     }
 
@@ -123,6 +125,26 @@ public class ReservationController : ControllerBase
         );
 
         return users.FirstOrDefault();
+    }
+
+    // =========================================
+    // GEMEINSAME FAHRZEUGE DER EIGENEN GRUPPEN
+    // =========================================
+
+    private async Task<List<int>> GetSharedVehicleIdsAsync(int userId)
+    {
+        var groups = await _uow.GroupRepository.GetNoTrackingAsync(
+            group => group.OwnerId == userId
+                || group.UserGroups.Any(membership => membership.UserId == userId),
+            null,
+            nameof(Group.Vehicles)
+        );
+
+        return groups
+            .SelectMany(group => group.Vehicles)
+            .Select(vehicle => vehicle.Id)
+            .Distinct()
+            .ToList();
     }
 
     // =========================================
@@ -239,7 +261,7 @@ public class ReservationController : ControllerBase
     }
 
     // =========================================
-    // GET - EIGENE RESERVIERUNGEN
+    // GET - EIGENE UND GEMEINSAME RESERVIERUNGEN
     // =========================================
 
     [HttpGet]
@@ -253,10 +275,16 @@ public class ReservationController : ControllerBase
             return Ok(new List<ReservationDto>());
         }
 
+        // Eigene Reservierungen bleiben sichtbar. Zusätzlich erscheinen
+        // Reservierungen der Fahrzeuge aus Gruppen, denen ich angehöre
+        // oder die ich besitze.
+        var sharedVehicleIds = await GetSharedVehicleIdsAsync(currentUser.Id);
+
         var reservations =
             await _uow.ReservationRepository.GetNoTrackingAsync(
                 reservation =>
-                    reservation.DriverId == currentUser.Id,
+                    reservation.DriverId == currentUser.Id
+                    || sharedVehicleIds.Contains(reservation.VehicleId),
                 query => query
                     .OrderBy(reservation => reservation.Date)
                     .ThenBy(reservation => reservation.StartTime),
@@ -264,7 +292,7 @@ public class ReservationController : ControllerBase
                 nameof(Reservation.Driver)
             );
 
-        return Ok(reservations.Select(ToDto).ToList());
+        return Ok(reservations.Select(reservation => ToDto(reservation, currentUser.Id)).ToList());
     }
 
     // =========================================
@@ -289,15 +317,24 @@ public class ReservationController : ControllerBase
                 nameof(Reservation.Driver)
             );
 
-        if (
-            reservation is null
-            || reservation.DriverId != currentUser.Id
-        )
+        if (reservation is null)
         {
             return NotFound();
         }
 
-        return Ok(ToDto(reservation));
+        // Eigene Reservierungen sowie Buchungen gemeinsamer
+        // Gruppenfahrzeuge dürfen angezeigt werden.
+        if (reservation.DriverId != currentUser.Id)
+        {
+            var sharedVehicleIds = await GetSharedVehicleIdsAsync(currentUser.Id);
+
+            if (!sharedVehicleIds.Contains(reservation.VehicleId))
+            {
+                return NotFound();
+            }
+        }
+
+        return Ok(ToDto(reservation, currentUser.Id));
     }
 
     // =========================================
@@ -391,7 +428,7 @@ public class ReservationController : ControllerBase
             return CreatedAtRoute(
                 "GetReservationById",
                 new { id = reservation.Id },
-                ToDto(created!)
+                ToDto(created!, currentUser.Id)
             );
         }
     }

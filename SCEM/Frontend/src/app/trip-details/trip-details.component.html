@@ -224,6 +224,7 @@
 
         <!-- ACTIONS -->
 
+        @if (canManageTrip) {
         <div class="trip-actions">
 
           @if (trip.status !== 'Cancelled') {
@@ -263,6 +264,7 @@
           }
 
         </div>
+        }
 
       </div>
 
@@ -270,7 +272,7 @@
 
     <!-- COMPLETE TRIP MODAL -->
 
-    @if (showCompleteModal) {
+    @if (showCompleteModal && canManageTrip) {
 
       <div class="modal-overlay">
 
@@ -336,7 +338,7 @@
 
     <!-- CANCEL TRIP MODAL -->
 
-    @if (showCancelModal) {
+    @if (showCancelModal && canManageTrip) {
 
       <div class="modal-overlay">
 

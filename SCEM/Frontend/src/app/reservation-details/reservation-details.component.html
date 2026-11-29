@@ -51,7 +51,7 @@
 
       <div class="details-actions">
 
-        @if (r.status !== 'Cancelled') {
+        @if (canManageReservation && r.status !== 'Cancelled') {
 
           <a
             [routerLink]="['/reservations/edit', r.id]"
@@ -63,6 +63,7 @@
         }
 
         @if (
+          canManageReservation &&
           r.status !== 'Cancelled' &&
           r.status !== 'Completed'
         ) {
@@ -221,7 +222,7 @@
 
     <!-- CANCEL CONFIRMATION -->
 
-    @if (showCancelConfirmation) {
+    @if (showCancelConfirmation && canManageReservation) {
 
       <div class="cancel-overlay">
 

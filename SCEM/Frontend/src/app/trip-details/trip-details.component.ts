@@ -9,6 +9,7 @@ import { Trip, TripService } from '../../services/trip.service';
 type TripApiResponse = Omit<Trip, 'endMileage' | 'notes'> & {
   endMileage: number | null;
   notes: string | null;
+  canManage: boolean;
 };
 
 @Component({
@@ -27,6 +28,7 @@ export class TripDetailsComponent implements OnInit {
   private readonly apiUrl = 'http://localhost:5123/Trip';
 
   trip?: Trip;
+  canManageTrip = false;
 
   isLoading = true;
   isSaving = false;
@@ -55,6 +57,7 @@ export class TripDetailsComponent implements OnInit {
 
     this.isLoading = true;
     this.loadError = '';
+    this.canManageTrip = false;
 
     const id = Number(
       this.route.snapshot.paramMap.get('id')
@@ -81,6 +84,7 @@ export class TripDetailsComponent implements OnInit {
       };
 
       this.endMileage = this.trip.endMileage;
+      this.canManageTrip = data.canManage === true;
 
     } catch (error) {
 
@@ -139,7 +143,7 @@ export class TripDetailsComponent implements OnInit {
 
   openCompleteModal(): void {
 
-    if (!this.trip || this.isSaving) {
+    if (!this.canManageTrip || !this.trip || this.isSaving) {
       return;
     }
 
@@ -162,7 +166,7 @@ export class TripDetailsComponent implements OnInit {
 
     const trip = this.trip;
 
-    if (!trip) {
+    if (!this.canManageTrip || !trip) {
       return;
     }
 
@@ -234,7 +238,7 @@ export class TripDetailsComponent implements OnInit {
 
   openCancelModal(): void {
 
-    if (!this.trip || this.isSaving) {
+    if (!this.canManageTrip || !this.trip || this.isSaving) {
       return;
     }
 
@@ -255,7 +259,7 @@ export class TripDetailsComponent implements OnInit {
 
     const trip = this.trip;
 
-    if (!trip) {
+    if (!this.canManageTrip || !trip) {
       return;
     }
 
