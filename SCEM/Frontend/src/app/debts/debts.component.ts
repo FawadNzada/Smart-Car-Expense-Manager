@@ -3,6 +3,7 @@ import { DatePipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { Router, RouterLink } from '@angular/router';
+import Keycloak from 'keycloak-js';
 
 import { Debt, DebtService } from '../../services/debt.service';
 
@@ -38,6 +39,8 @@ export class DebtsComponent implements OnInit {
   private readonly service = inject(DebtService);
   private readonly router = inject(Router);
   private readonly http = inject(HttpClient);
+  private readonly keycloak = inject(Keycloak);
+  private currentUserName = '';
 
   activeFilter: 'All' | 'Open' | 'Paid' = 'All';
   actionBusyId: number | null = null;
@@ -49,6 +52,19 @@ export class DebtsComponent implements OnInit {
   optimizationError = '';
 
   ngOnInit(): void {
+    // UI visibility only. The backend still enforces the creditor's user ID.
+    this.currentUserName = this.nameFromToken();
+
+    if (!this.currentUserName && this.keycloak.authenticated) {
+      void this.keycloak.loadUserProfile().then(profile => {
+        this.currentUserName = this.normalizeName(
+          `${profile.firstName ?? ''} ${profile.lastName ?? ''}`
+        );
+      }).catch(() => {
+        // If identity cannot be verified, do not show payment controls.
+      });
+    }
+
     // DebtService loads once on creation. Refresh when returning to this page.
     if (!this.service.isLoading) {
       void this.refreshDebts();
@@ -152,6 +168,32 @@ export class DebtsComponent implements OnInit {
     }
   }
 
+  // The backend verifies creditor identity by ID. Display names are used
+  // here only to avoid showing unavailable actions in this existing UI.
+  canManageDebt(debt: Debt): boolean {
+    return this.keycloak.authenticated === true &&
+      this.currentUserName.length > 0 &&
+      this.currentUserName === this.normalizeName(debt.toPerson);
+  }
+
+  private nameFromToken(): string {
+    const claims = this.keycloak.tokenParsed;
+    if (!claims) return '';
+
+    const first = typeof claims['given_name'] === 'string'
+      ? claims['given_name'] : '';
+    const last = typeof claims['family_name'] === 'string'
+      ? claims['family_name'] : '';
+    const fullName = `${first} ${last}`.trim();
+    const name = typeof claims['name'] === 'string' ? claims['name'] : '';
+
+    return this.normalizeName(fullName || name);
+  }
+
+  private normalizeName(value: string): string {
+    return value.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+  }
+
   async markAsPaid(debt: Debt): Promise<void> {
     await this.updatePaymentStatus(debt, true);
   }
@@ -161,6 +203,12 @@ export class DebtsComponent implements OnInit {
   }
 
   private async updatePaymentStatus(debt: Debt, isPaid: boolean): Promise<void> {
+    if (!this.canManageDebt(debt)) {
+      this.actionError =
+        'Only the person who paid the expense can confirm or reopen a payment.';
+      return;
+    }
+
     if (this.actionBusyId !== null || this.isLoading) {
       return;
     }

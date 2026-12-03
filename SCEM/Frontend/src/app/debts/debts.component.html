@@ -184,34 +184,36 @@
             </div>
 
 
-            <div
-              class="debt-actions"
-              (click)="$event.stopPropagation()">
+            @if (canManageDebt(d)) {
+              <div
+                class="debt-actions"
+                (click)="$event.stopPropagation()">
 
-              @if (d.status === 'Open') {
+                @if (d.status === 'Open') {
 
-                <button
-                  type="button"
-                  class="paid-btn"
-                  [disabled]="actionBusyId !== null || isLoading"
-                  (click)="markAsPaid(d)">
-                  {{ actionBusyId === d.id ? 'Saving...' : 'Mark as Paid' }}
-                </button>
+                  <button
+                    type="button"
+                    class="paid-btn"
+                    [disabled]="actionBusyId !== null || isLoading"
+                    (click)="markAsPaid(d)">
+                    {{ actionBusyId === d.id ? 'Saving...' : 'Mark as Paid' }}
+                  </button>
 
-              }
-              @else {
+                }
+                @else {
 
-                <button
-                  type="button"
-                  class="reopen-btn"
-                  [disabled]="actionBusyId !== null || isLoading"
-                  (click)="reopenDebt(d)">
-                  {{ actionBusyId === d.id ? 'Saving...' : 'Reopen' }}
-                </button>
+                  <button
+                    type="button"
+                    class="reopen-btn"
+                    [disabled]="actionBusyId !== null || isLoading"
+                    (click)="reopenDebt(d)">
+                    {{ actionBusyId === d.id ? 'Saving...' : 'Reopen' }}
+                  </button>
 
-              }
+                }
 
-            </div>
+              </div>
+            }
 
           </div>
 
