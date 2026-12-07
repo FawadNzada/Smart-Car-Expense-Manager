@@ -8,6 +8,7 @@ import { ExpenseService } from '../../services/expense.service';
 import { ReservationService } from '../../services/reservation.service';
 import { VehicleService } from '../../services/vehicle.service';
 import { Group, GroupService } from '../../services/group.service';
+import { ProfileService, UserProfile } from '../../services/profile.service';
 
 interface ProfileActivity {
   icon: string;
@@ -16,10 +17,6 @@ interface ProfileActivity {
   type: string;
   when: string;
   timestamp: number;
-}
-
-interface SavedProfile {
-  phone: string;
 }
 
 @Component({
@@ -39,6 +36,7 @@ export class UserProfileComponent implements OnInit {
   private readonly reservationService = inject(ReservationService);
   private readonly vehicleService = inject(VehicleService);
   private readonly groupService = inject(GroupService);
+  private readonly profileService = inject(ProfileService);
 
   private get storagePrefix(): string | null {
     const subject = this.keycloak.subject ?? this.keycloak.tokenParsed?.sub;
@@ -48,6 +46,17 @@ export class UserProfileComponent implements OnInit {
   // No sample names, emails, phone numbers or fabricated registration dates.
   private activityIdentity = '';
 
+  profileId: number | null = null;
+  firstName = '';
+  lastName = '';
+  profileImage: string | null = null;
+  editFirstName = '';
+  editLastName = '';
+  editProfileImage: string | null = null;
+  isSaving = false;
+  isReadingImage = false;
+  imageError = '';
+  private imageReadVersion = 0;
   name = 'Loading...';
   email = '—';
   phone = '';
@@ -78,45 +87,34 @@ export class UserProfileComponent implements OnInit {
       return;
     }
 
-    // Signed-in account data is always sourced from Keycloak.
-    // An older localStorage profile must not overwrite the real identity.
-    const token = (this.keycloak.tokenParsed ?? {}) as Record<string, unknown>;
-    const claim = (field: string): string =>
-      typeof token[field] === 'string' ? (token[field] as string).trim() : '';
-
-    let firstName = claim('given_name');
-    let lastName = claim('family_name');
-    let email = claim('email');
-    let displayedName = claim('name');
-
-    try {
-      const profile = await this.keycloak.loadUserProfile();
-      firstName = profile.firstName?.trim() || firstName;
-      lastName = profile.lastName?.trim() || lastName;
-      email = profile.email?.trim() || email;
-      displayedName = `${firstName} ${lastName}`.trim() || displayedName;
-    } catch {
-      this.profileLoadError =
-        'Keycloak profile details could not be loaded. Showing available account claims.';
-    }
-
-    this.name = displayedName || `${firstName} ${lastName}`.trim()
-      || claim('preferred_username') || 'Account';
-    this.activityIdentity = this.name;
-    this.email = email || 'Not available';
-
-    // Role labels reflect Keycloak authorization, not editable local text.
     const realmRoles = this.keycloak.realmAccess?.roles ?? [];
     const clientRoles = Object.values(this.keycloak.resourceAccess ?? {})
       .flatMap(access => access.roles ?? []);
-    const roles = [...realmRoles, ...clientRoles];
-    this.role = roles.includes('AdminUser') ? 'Admin'
-      : roles.includes('NormalUser') ? 'User'
-      : 'User';
-
-    this.loadLocalProfile();
+    this.role = [...realmRoles, ...clientRoles].includes('AdminUser') ? 'Admin' : 'User';
     this.loadPreferences();
-    this.isProfileLoading = false;
+    try {
+      this.applyProfile(await this.profileService.getProfile());
+      this.expenseService.loadExpenses();
+    } catch {
+      this.name = 'Profile unavailable';
+      this.profileLoadError = 'Could not load your profile. Please sign in again or try later.';
+    } finally {
+      this.isProfileLoading = false;
+    }
+  }
+
+  private applyProfile(profile: UserProfile): void {
+    this.profileId = profile.id;
+    this.firstName = profile.firstName;
+    this.lastName = profile.lastName;
+    this.name = `${profile.firstName} ${profile.lastName}`.trim();
+    this.activityIdentity = this.name;
+    this.email = profile.email;
+    this.phone = profile.phone ?? '';
+    this.profileImage = profile.profileImage;
+    const date = new Date(profile.createdAt);
+    this.memberSince = Number.isNaN(date.getTime()) ? 'Not available' :
+      new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).format(date);
   }
 
   private get isBrowser(): boolean {
@@ -162,50 +160,104 @@ export class UserProfileComponent implements OnInit {
 
 
   /* =========================
-     EDIT: PHONE ONLY (LOCAL)
+     EDIT PROFILE
      ========================= */
 
   startEditing(): void {
+    if (this.profileId === null || this.isSaving) return;
     this.errorMessage = '';
+    this.imageError = '';
+    this.editFirstName = this.firstName;
+    this.editLastName = this.lastName;
     this.editPhone = this.phone;
+    this.editProfileImage = this.profileImage;
     this.editMode = true;
   }
 
   cancelEditing(): void {
+    if (this.isSaving) return;
+    this.imageReadVersion++;
+    this.isReadingImage = false;
     this.errorMessage = '';
+    this.imageError = '';
     this.editMode = false;
   }
 
-  saveProfile(): void {
-    const phone = this.editPhone.trim();
-    if (phone.length > 40) {
-      this.errorMessage = 'Phone number is too long.';
+  async onProfileImageSelected(event: Event): Promise<void> {
+    if (!this.editMode || this.isSaving) return;
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    input.value = '';
+    const version = ++this.imageReadVersion;
+    this.isReadingImage = false;
+    this.imageError = '';
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      this.imageError = 'Choose a JPEG, PNG or WebP image.';
       return;
     }
-
-    this.phone = phone;
-    this.errorMessage = '';
-    this.editMode = false;
-    this.saveLocalProfile();
-  }
-
-  private saveLocalProfile(): void {
-    const prefix = this.storagePrefix;
-    if (!this.isBrowser || !prefix) return;
-    const value: SavedProfile = { phone: this.phone };
-    localStorage.setItem(`${prefix}:details`, JSON.stringify(value));
-  }
-
-  private loadLocalProfile(): void {
-    const prefix = this.storagePrefix;
-    if (!this.isBrowser || !prefix) return;
-    const stored = localStorage.getItem(`${prefix}:details`);
-    if (!stored) return;
+    if (file.size > 1000000) {
+      this.imageError = 'Image must be at most 1 MB.';
+      return;
+    }
+    this.isReadingImage = true;
     try {
-      const value = JSON.parse(stored) as SavedProfile;
-      if (typeof value.phone === 'string') this.phone = value.phone;
+      const data = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === 'string'
+          ? resolve(reader.result) : reject(new Error('Invalid image'));
+        reader.onerror = () => reject(new Error('Cannot read image'));
+        reader.readAsDataURL(file);
+      });
+      await new Promise<void>((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve();
+        image.onerror = () => reject(new Error('Invalid image'));
+        image.src = data;
+      });
+      if (version === this.imageReadVersion && this.editMode) this.editProfileImage = data;
     } catch {
-      // Ignore invalid per-account browser preferences.
+      if (version === this.imageReadVersion) this.imageError = 'Could not read the selected image.';
+    } finally {
+      if (version === this.imageReadVersion) this.isReadingImage = false;
+    }
+  }
+
+  removeProfileImage(): void {
+    if (this.isSaving) return;
+    this.imageReadVersion++;
+    this.isReadingImage = false;
+    this.imageError = '';
+    this.editProfileImage = null;
+  }
+
+  async saveProfile(): Promise<void> {
+    if (this.isSaving || this.isReadingImage || this.profileId === null || this.imageError) return;
+    const firstName = this.editFirstName.trim();
+    const lastName = this.editLastName.trim();
+    const phone = this.editPhone.trim();
+    this.errorMessage = '';
+    if (!firstName || !lastName || firstName.length > 256 || lastName.length > 256) {
+      this.errorMessage = 'First and last names are required (max. 256 characters each).';
+      return;
+    }
+    if (phone.length > 40 || (phone && !/^[+0-9() .-]+$/.test(phone))) {
+      this.errorMessage = 'Please enter a valid phone number (max. 40 characters).';
+      return;
+    }
+    this.isSaving = true;
+    try {
+      const updated = await this.profileService.updateProfile({
+        firstName, lastName, phone: phone || null,
+        profileImage: this.editProfileImage
+      });
+      this.applyProfile(updated);
+      this.editMode = false;
+      this.expenseService.loadExpenses();
+    } catch {
+      this.errorMessage = 'Could not save your profile. Please try again.';
+    } finally {
+      this.isSaving = false;
     }
   }
 

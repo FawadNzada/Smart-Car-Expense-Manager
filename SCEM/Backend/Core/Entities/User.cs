@@ -17,5 +17,7 @@ public class User : EntityObject
 
     public string? Location { get; set; }
 
+    public string? ProfileImage { get; set; }
+
     public DateTime CreatedAt { get; set; }
 }

@@ -5,19 +5,32 @@
     <p>Manage your account and view your activity.</p>
   </div>
 
-
   <div class="profile-top-grid">
 
     <div class="profile-main-card">
 
       @if (profileLoadError) {
-        <div class="form-error" role="alert">{{ profileLoadError }}</div>
+        <div class="form-error" role="alert">
+          {{ profileLoadError }}
+        </div>
       }
 
       <div class="profile-identity">
 
         <div class="avatar">
-          {{ initials() }}
+
+          @if (editMode ? editProfileImage : profileImage) {
+
+            <img
+              class="profile-avatar-image"
+              [src]="editMode ? editProfileImage : profileImage"
+              alt="Profile picture">
+
+          }
+          @else {
+            {{ initials() }}
+          }
+
         </div>
 
         <div>
@@ -27,141 +40,217 @@
 
       </div>
 
+      @if (isProfileLoading) {
 
-      @if (!editMode) {
-
-        <div class="profile-info-grid">
-
-          <div class="profile-info-item">
-            <span>Email</span>
-            <strong>{{ email }}</strong>
-          </div>
-
-          <div class="profile-info-item">
-            <span>Role</span>
-            <strong>{{ role }}</strong>
-          </div>
-
-          <div class="profile-info-item">
-            <span>Phone</span>
-            <strong>{{ phone || 'Not set' }}</strong>
-          </div>
-
-          <div class="profile-info-item">
-            <span>Member Since</span>
-            <strong>{{ memberSince }}</strong>
-          </div>
-
-        </div>
-
-
-        <div class="profile-main-actions">
-
-          <button
-            type="button"
-            class="edit-profile-btn"
-            (click)="startEditing()">
-
-            Edit Profile
-
-          </button>
-
-        </div>
+        <p>Loading profile...</p>
 
       }
       @else {
 
-        <div class="edit-profile-form">
+        @if (!editMode) {
 
-          <div class="edit-grid">
+          <div class="profile-info-grid">
 
-            <label>
-              Full Name
-
-              <input
-                type="text"
-                [value]="name"
-                readonly>
-            </label>
-
-
-            <label>
-              Email
-
-              <input
-                type="email"
-                [value]="email"
-                readonly>
-            </label>
-
-
-            <label>
-              Phone
-
-              <input
-                type="text"
-                [(ngModel)]="editPhone">
-            </label>
-
-
-            <label>
-              Role
-
-              <input
-                type="text"
-                [value]="role"
-                readonly>
-            </label>
-
-          </div>
-
-
-          @if (errorMessage) {
-
-            <div class="form-error">
-              {{ errorMessage }}
+            <div class="profile-info-item">
+              <span>Email</span>
+              <strong>{{ email }}</strong>
             </div>
 
-          }
+            <div class="profile-info-item">
+              <span>Role</span>
+              <strong>{{ role }}</strong>
+            </div>
 
+            <div class="profile-info-item">
+              <span>Phone</span>
+              <strong>{{ phone || 'Not set' }}</strong>
+            </div>
 
-          <p style="color: #989da0; font-size: 12px; line-height: 1.6;">
-            Name, email and role come from Keycloak and cannot be changed here.
-            Your phone number is saved only in this browser.
-          </p>
+            <div class="profile-info-item">
+              <span>Member Since</span>
+              <strong>{{ memberSince }}</strong>
+            </div>
 
-          <div class="edit-actions">
+          </div>
+
+          <div class="profile-main-actions">
 
             <button
               type="button"
-              class="cancel-edit-btn"
-              (click)="cancelEditing()">
+              class="edit-profile-btn"
+              [disabled]="profileId === null"
+              (click)="startEditing()">
 
-              Cancel
-
-            </button>
-
-
-            <button
-              type="button"
-              class="save-edit-btn"
-              (click)="saveProfile()">
-
-              Save Phone
+              Edit Profile
 
             </button>
 
           </div>
 
-        </div>
+        }
+        @else {
+
+          <div class="edit-profile-form">
+
+            <!-- PROFILE IMAGE -->
+
+            <div class="profile-image-editor">
+
+              <span class="card-eyebrow">
+                PROFILE PICTURE
+              </span>
+
+              <div class="profile-image-actions">
+
+                <label class="upload-profile-btn">
+
+                  Upload Image
+
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    [disabled]="isSaving || isReadingImage"
+                    (change)="onProfileImageSelected($event)">
+
+                </label>
+
+                @if (editProfileImage) {
+
+                  <button
+                    type="button"
+                    class="remove-profile-btn"
+                    [disabled]="isSaving"
+                    (click)="removeProfileImage()">
+
+                    Remove Image
+
+                  </button>
+
+                }
+
+              </div>
+
+              <p class="profile-field-hint">
+                JPEG, PNG or WebP. Maximum file size: 1 MB.
+              </p>
+
+              @if (isReadingImage) {
+                <p>Loading image...</p>
+              }
+
+              @if (imageError) {
+
+                <div class="form-error" role="alert">
+                  {{ imageError }}
+                </div>
+
+              }
+
+            </div>
+
+            <!-- PERSONAL INFORMATION -->
+
+            <div class="edit-grid">
+
+              <label>
+                First Name
+
+                <input
+                  type="text"
+                  [(ngModel)]="editFirstName"
+                  maxlength="256"
+                  [disabled]="isSaving"
+                  required>
+              </label>
+
+              <label>
+                Last Name
+
+                <input
+                  type="text"
+                  [(ngModel)]="editLastName"
+                  maxlength="256"
+                  [disabled]="isSaving"
+                  required>
+              </label>
+
+              <label>
+                Email
+
+                <input
+                  type="email"
+                  [value]="email"
+                  readonly>
+              </label>
+
+              <label>
+                Phone
+
+                <input
+                  type="tel"
+                  [(ngModel)]="editPhone"
+                  maxlength="40"
+                  [disabled]="isSaving"
+                  placeholder="Enter phone number">
+              </label>
+
+              <label>
+                Role
+
+                <input
+                  type="text"
+                  [value]="role"
+                  readonly>
+              </label>
+
+            </div>
+
+            @if (errorMessage) {
+
+              <div class="form-error" role="alert">
+                {{ errorMessage }}
+              </div>
+
+            }
+
+            <p class="profile-field-hint">
+              Your profile changes are saved in SCEM.
+              Email and role are managed through Keycloak.
+            </p>
+
+            <div class="edit-actions">
+
+              <button
+                type="button"
+                class="cancel-edit-btn"
+                [disabled]="isSaving"
+                (click)="cancelEditing()">
+
+                Cancel
+
+              </button>
+
+              <button
+                type="button"
+                class="save-edit-btn"
+                [disabled]="isSaving || isReadingImage || !!imageError"
+                (click)="saveProfile()">
+
+                {{ isSaving ? 'Saving...' : 'Save Changes' }}
+
+              </button>
+
+            </div>
+
+          </div>
+
+        }
 
       }
 
     </div>
 
-
     <div class="profile-side-column">
-
 
       <!-- GROUP MEMBERSHIP -->
 
@@ -171,30 +260,21 @@
           GROUP MEMBERSHIP
         </span>
 
-
         @if (currentGroup; as group) {
 
-          <h2>
-            {{ group.name }}
-          </h2>
+          <h2>{{ group.name }}</h2>
 
-          <p>
-            Owner: {{ group.owner }}
-          </p>
-
+          <p>Owner: {{ group.owner }}</p>
 
           <div class="membership-row">
 
-            <span>
-              Members
-            </span>
+            <span>Members</span>
 
             <strong>
               {{ currentGroupMemberCount }}
             </strong>
 
           </div>
-
 
           @if (currentUserOwnsGroup) {
 
@@ -214,7 +294,7 @@
               type="button"
               class="leave-group-btn"
               disabled
-            title="Group membership API not connected yet">
+              title="Group membership API not connected yet">
 
               Leave Group (unavailable)
 
@@ -225,9 +305,7 @@
         }
         @else {
 
-          <h2>
-            No Group
-          </h2>
+          <h2>No Group</h2>
 
           <p>
             You are currently not a member of a group.
@@ -237,7 +315,6 @@
 
       </div>
 
-
       <!-- PREFERENCES -->
 
       <div class="preferences-card">
@@ -246,15 +323,12 @@
           PREFERENCES
         </span>
 
-
         <button
           type="button"
           class="preference-row"
           (click)="toggleNotifications()">
 
-          <span>
-            Notifications
-          </span>
+          <span>Notifications</span>
 
           <span
             class="toggle"
@@ -266,15 +340,12 @@
 
         </button>
 
-
         <button
           type="button"
           class="preference-row"
           (click)="toggleDarkMode()">
 
-          <span>
-            Dark Mode
-          </span>
+          <span>Dark Mode</span>
 
           <span
             class="toggle"
@@ -296,7 +367,6 @@
 
   </div>
 
-
   <!-- STATISTICS -->
 
   <div class="profile-stats-grid">
@@ -306,18 +376,15 @@
       <strong>{{ totalTrips }}</strong>
     </div>
 
-
     <div class="profile-stat-card">
       <span>Total Expenses Paid</span>
       <strong>{{ totalExpensesPaidFormatted }}</strong>
     </div>
 
-
     <div class="profile-stat-card">
       <span>Reservations</span>
       <strong>{{ totalReservations }}</strong>
     </div>
-
 
     <div class="profile-stat-card">
       <span>Vehicles Used</span>
@@ -325,7 +392,6 @@
     </div>
 
   </div>
-
 
   <!-- RECENT ACTIVITY -->
 
@@ -335,7 +401,6 @@
       Recent Activity
     </div>
 
-
     @if (recentActivity; as activity) {
 
       <div class="activity-row">
@@ -344,29 +409,19 @@
           {{ activity.icon }}
         </div>
 
-
         <div class="activity-main">
 
-          <strong>
-            {{ activity.title }}
-          </strong>
+          <strong>{{ activity.title }}</strong>
 
-          <span>
-            {{ activity.subtitle }}
-          </span>
+          <span>{{ activity.subtitle }}</span>
 
         </div>
 
-
         <div class="activity-meta">
 
-          <span>
-            {{ activity.type }}
-          </span>
+          <span>{{ activity.type }}</span>
 
-          <strong>
-            {{ activity.when }}
-          </strong>
+          <strong>{{ activity.when }}</strong>
 
         </div>
 
@@ -383,13 +438,9 @@
 
         <div class="activity-main">
 
-          <strong>
-            No recent activity
-          </strong>
+          <strong>No recent activity</strong>
 
-          <span>
-            Your activity will appear here.
-          </span>
+          <span>Your activity will appear here.</span>
 
         </div>
 
@@ -398,7 +449,5 @@
     }
 
   </div>
-
-
 
 </div>
