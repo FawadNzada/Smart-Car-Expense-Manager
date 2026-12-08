@@ -52,7 +52,7 @@ export const routes: Routes = [
 
   { path: 'vehicles', component: VehiclesComponent },
   { path: 'createvehicle', component: CreateVehicleComponent },
-  { path: 'vehicles/edit/:licensePlate', component: EditVehicleComponent },
+  {path: 'vehicles/edit/:licensePlate',component: EditVehicleComponent,canActivate: [canActivateAuthRole],data: { role: 'myAdminRole' }},
   { path: 'vehicles/:licensePlate', component: VehicleDetailsComponent },
 
   { path: 'reservations', component: ReservationsComponent },

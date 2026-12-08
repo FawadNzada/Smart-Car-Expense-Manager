@@ -26,9 +26,7 @@
 
   } @else {
 
-    <!-- =====================================
-         HEADER
-         ===================================== -->
+    <!-- HEADER -->
 
     <div class="details-header">
 
@@ -44,31 +42,35 @@
 
       </div>
 
-      <div class="details-actions">
+      <!-- ADMIN ACTIONS -->
 
-        <a
-          [routerLink]="[
-            '/vehicles/edit',
-            vehicle.licensePlate
-          ]"
-          class="secondary-btn">
-          Edit Vehicle
-        </a>
+      @if (canManageVehicle) {
 
-        <button
-          type="button"
-          class="delete-btn"
-          (click)="showDelete()">
-          Delete Vehicle
-        </button>
+        <div class="details-actions">
 
-      </div>
+          <a
+            [routerLink]="[
+              '/vehicles/edit',
+              vehicle.licensePlate
+            ]"
+            class="secondary-btn">
+            Edit Vehicle
+          </a>
+
+          <button
+            type="button"
+            class="delete-btn"
+            (click)="showDelete()">
+            Delete Vehicle
+          </button>
+
+        </div>
+
+      }
 
     </div>
 
-    <!-- =====================================
-         VEHICLE DETAILS
-         ===================================== -->
+    <!-- VEHICLE DETAILS -->
 
     <div class="details-grid">
 
@@ -184,9 +186,7 @@
 
     </div>
 
-    <!-- =====================================
-         GROUPS AND VEHICLE EXPENSES
-         ===================================== -->
+    <!-- GROUPS AND EXPENSES -->
 
     <div class="vehicle-related-grid">
 
@@ -291,11 +291,9 @@
 
     </div>
 
-    <!-- =====================================
-         DELETE MODAL
-         ===================================== -->
+    <!-- ADMIN DELETE MODAL -->
 
-    @if (showDeleteConfirmation) {
+    @if (canManageVehicle && showDeleteConfirmation) {
 
       <div
         class="delete-overlay"
@@ -326,6 +324,7 @@
             <button
               type="button"
               class="modal-cancel-btn"
+              [disabled]="isDeleting"
               (click)="cancelDelete()">
               Cancel
             </button>
@@ -333,8 +332,11 @@
             <button
               type="button"
               class="modal-delete-btn"
+              [disabled]="isDeleting"
               (click)="deleteVehicle()">
-              Delete Vehicle
+
+              {{ isDeleting ? 'Deleting...' : 'Delete Vehicle' }}
+
             </button>
 
           </div>

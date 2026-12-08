@@ -155,6 +155,7 @@ public class VehicleController : ControllerBase
     /// <summary>
     /// Updates an existing vehicle.
     /// </summary>
+    [Authorize(Policy = "AdminUser")]
     [HttpPut("{id:int}")]
     public async Task<ActionResult> UpdateAsync(
         int id,
@@ -194,6 +195,7 @@ public class VehicleController : ControllerBase
     /// <summary>
     /// Deletes a vehicle by its ID.
     /// </summary>
+    [Authorize(Policy = "AdminUser")]
     [HttpDelete("{id:int}")]
     public async Task<ActionResult> DeleteAsync(int id)
     {

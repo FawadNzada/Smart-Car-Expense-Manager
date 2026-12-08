@@ -1,7 +1,4 @@
-import {
-  Component,
-  inject
-} from '@angular/core';
+import { Component, inject } from '@angular/core';
 
 import {
   ActivatedRoute,
@@ -14,8 +11,17 @@ import {
   VehicleService
 } from '../../services/vehicle.service';
 
-import { Group, GroupService } from '../../services/group.service';
-import { Expense, ExpenseService } from '../../services/expense.service';
+import {
+  Group,
+  GroupService
+} from '../../services/group.service';
+
+import {
+  Expense,
+  ExpenseService
+} from '../../services/expense.service';
+
+import Keycloak from 'keycloak-js';
 
 @Component({
   selector: 'app-vehicle-details',
@@ -43,39 +49,15 @@ export class VehicleDetailsComponent {
   private readonly vehicleService =
     inject(VehicleService);
 
+  private readonly groupService =
+    inject(GroupService);
 
-  private readonly groupService = inject(GroupService);
-  private readonly expenseService = inject(ExpenseService);
+  private readonly expenseService =
+    inject(ExpenseService);
 
-  private normalizePlate(value: string): string {
-    return value.trim().toLowerCase();
-  }
+  private readonly keycloak =
+    inject(Keycloak);
 
-  get assignedGroups(): Group[] {
-    const plate = this.normalizePlate(this.licensePlate);
-    if (!plate) return [];
-    return this.groupService.groups.filter(group =>
-      group.vehicleLicensePlates.some(value => this.normalizePlate(value) === plate)
-    );
-  }
-
-  get vehicleExpenses(): Expense[] {
-    const plate = this.normalizePlate(this.licensePlate);
-    if (!plate) return [];
-    return this.expenseService.expenses
-      .filter(expense => this.normalizePlate(expense.licensePlate) === plate)
-      .sort((a, b) => b.date.localeCompare(a.date));
-  }
-
-  get totalVehicleExpenses(): number {
-    return this.vehicleExpenses.reduce((sum, expense) => sum + expense.amount, 0);
-  }
-
-  formatMoney(value: number): string {
-    return new Intl.NumberFormat('de-AT', {
-      style: 'currency', currency: 'EUR'
-    }).format(value);
-  }
 
   showDeleteConfirmation = false;
 
@@ -85,7 +67,117 @@ export class VehicleDetailsComponent {
 
 
   // =========================================
-  // Kennzeichen aus der URL lesen
+  // ADMINISTRATOR-BERECHTIGUNG
+  // =========================================
+
+  get canManageVehicle(): boolean {
+
+    return this.keycloak.authenticated === true
+      && this.keycloak.hasResourceRole(
+        'myAdminRole',
+        'myTestUI'
+      )
+      && this.keycloak.hasResourceRole(
+        'myUserRole',
+        'myTestUI'
+      );
+  }
+
+
+  // =========================================
+  // KENNZEICHEN NORMALISIEREN
+  // =========================================
+
+  private normalizePlate(value: string): string {
+
+    return value.trim().toLowerCase();
+  }
+
+
+  // =========================================
+  // ZUGEORDNETE GRUPPEN
+  // =========================================
+
+  get assignedGroups(): Group[] {
+
+    const plate =
+      this.normalizePlate(this.licensePlate);
+
+    if (!plate) {
+      return [];
+    }
+
+    return this.groupService.groups.filter(
+      group =>
+        group.vehicleLicensePlates.some(
+          value =>
+            this.normalizePlate(value) === plate
+        )
+    );
+  }
+
+
+  // =========================================
+  // FAHRZEUGBEZOGENE AUSGABEN
+  // =========================================
+
+  get vehicleExpenses(): Expense[] {
+
+    const plate =
+      this.normalizePlate(this.licensePlate);
+
+    if (!plate) {
+      return [];
+    }
+
+    return this.expenseService.expenses
+
+      .filter(
+        expense =>
+          this.normalizePlate(
+            expense.licensePlate
+          ) === plate
+      )
+
+      .sort(
+        (a, b) =>
+          b.date.localeCompare(a.date)
+      );
+  }
+
+
+  // =========================================
+  // GESAMTKOSTEN
+  // =========================================
+
+  get totalVehicleExpenses(): number {
+
+    return this.vehicleExpenses.reduce(
+      (sum, expense) =>
+        sum + expense.amount,
+      0
+    );
+  }
+
+
+  // =========================================
+  // EURO-FORMATIERUNG
+  // =========================================
+
+  formatMoney(value: number): string {
+
+    return new Intl.NumberFormat('de-AT', {
+
+      style: 'currency',
+
+      currency: 'EUR'
+
+    }).format(value);
+  }
+
+
+  // =========================================
+  // KENNZEICHEN AUS DER URL LESEN
   // =========================================
 
   get licensePlate(): string {
@@ -99,7 +191,7 @@ export class VehicleDetailsComponent {
 
 
   // =========================================
-  // Fahrzeug suchen
+  // FAHRZEUG SUCHEN
   // =========================================
 
   get vehicle(): Vehicle | undefined {
@@ -111,10 +203,14 @@ export class VehicleDetailsComponent {
 
 
   // =========================================
-  // Löschbestätigung öffnen
+  // LÖSCHBESTÄTIGUNG ÖFFNEN
   // =========================================
 
   showDelete(): void {
+
+    if (!this.canManageVehicle) {
+      return;
+    }
 
     this.errorMessage = '';
 
@@ -123,7 +219,7 @@ export class VehicleDetailsComponent {
 
 
   // =========================================
-  // Löschbestätigung abbrechen
+  // LÖSCHBESTÄTIGUNG ABBRECHEN
   // =========================================
 
   cancelDelete(): void {
@@ -137,10 +233,18 @@ export class VehicleDetailsComponent {
 
 
   // =========================================
-  // DELETE - Fahrzeug dauerhaft löschen
+  // DELETE - FAHRZEUG DAUERHAFT LÖSCHEN
   // =========================================
 
   async deleteVehicle(): Promise<void> {
+
+    if (!this.canManageVehicle) {
+
+      this.errorMessage =
+        'You do not have permission to delete vehicles.';
+
+      return;
+    }
 
     if (this.isDeleting) {
       return;
@@ -162,7 +266,6 @@ export class VehicleDetailsComponent {
 
     try {
 
-      // Fahrzeug aus SQLite löschen
       await this.vehicleService.deleteVehicle(
         vehicle
       );
@@ -172,10 +275,8 @@ export class VehicleDetailsComponent {
         vehicle
       );
 
-      // Bestätigungsfenster schließen
       this.showDeleteConfirmation = false;
 
-      // Zur Fahrzeugübersicht wechseln
       await this.router.navigate([
         '/vehicles'
       ]);
@@ -190,13 +291,11 @@ export class VehicleDetailsComponent {
       this.errorMessage =
         'Could not delete vehicle. Please try again.';
 
-      // Fehlermeldung anzeigen
       window.alert(this.errorMessage);
 
     } finally {
 
       this.isDeleting = false;
-
     }
   }
 }
