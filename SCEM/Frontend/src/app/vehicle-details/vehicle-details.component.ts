@@ -14,6 +14,8 @@ import {
   VehicleService
 } from '../../services/vehicle.service';
 
+import { Group, GroupService } from '../../services/group.service';
+import { Expense, ExpenseService } from '../../services/expense.service';
 
 @Component({
   selector: 'app-vehicle-details',
@@ -41,6 +43,39 @@ export class VehicleDetailsComponent {
   private readonly vehicleService =
     inject(VehicleService);
 
+
+  private readonly groupService = inject(GroupService);
+  private readonly expenseService = inject(ExpenseService);
+
+  private normalizePlate(value: string): string {
+    return value.trim().toLowerCase();
+  }
+
+  get assignedGroups(): Group[] {
+    const plate = this.normalizePlate(this.licensePlate);
+    if (!plate) return [];
+    return this.groupService.groups.filter(group =>
+      group.vehicleLicensePlates.some(value => this.normalizePlate(value) === plate)
+    );
+  }
+
+  get vehicleExpenses(): Expense[] {
+    const plate = this.normalizePlate(this.licensePlate);
+    if (!plate) return [];
+    return this.expenseService.expenses
+      .filter(expense => this.normalizePlate(expense.licensePlate) === plate)
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }
+
+  get totalVehicleExpenses(): number {
+    return this.vehicleExpenses.reduce((sum, expense) => sum + expense.amount, 0);
+  }
+
+  formatMoney(value: number): string {
+    return new Intl.NumberFormat('de-AT', {
+      style: 'currency', currency: 'EUR'
+    }).format(value);
+  }
 
   showDeleteConfirmation = false;
 

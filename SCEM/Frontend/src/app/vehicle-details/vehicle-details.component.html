@@ -6,14 +6,11 @@
     ← Back to Vehicles
   </a>
 
-
   @if (!vehicle) {
 
     <div class="not-found-card">
 
-      <h1>
-        Vehicle not found
-      </h1>
+      <h1>Vehicle not found</h1>
 
       <p>
         The requested vehicle could not be found.
@@ -29,8 +26,9 @@
 
   } @else {
 
-
-    <!-- HEADER -->
+    <!-- =====================================
+         HEADER
+         ===================================== -->
 
     <div class="details-header">
 
@@ -40,16 +38,11 @@
           VEHICLE DETAILS
         </span>
 
-        <h1>
-          {{ vehicle.name }}
-        </h1>
+        <h1>{{ vehicle.name }}</h1>
 
-        <p>
-          {{ vehicle.licensePlate }}
-        </p>
+        <p>{{ vehicle.licensePlate }}</p>
 
       </div>
-
 
       <div class="details-actions">
 
@@ -62,7 +55,6 @@
           Edit Vehicle
         </a>
 
-
         <button
           type="button"
           class="delete-btn"
@@ -74,11 +66,11 @@
 
     </div>
 
-
-    <!-- DETAILS -->
+    <!-- =====================================
+         VEHICLE DETAILS
+         ===================================== -->
 
     <div class="details-grid">
-
 
       <!-- VEHICLE IMAGE -->
 
@@ -94,7 +86,6 @@
           {{ vehicle.status }}
 
         </div>
-
 
         @if (vehicle.image) {
 
@@ -112,8 +103,7 @@
 
       </div>
 
-
-      <!-- INFORMATION -->
+      <!-- VEHICLE INFORMATION -->
 
       <div class="vehicle-info-card">
 
@@ -121,14 +111,11 @@
           VEHICLE INFORMATION
         </span>
 
-
         <div class="info-grid">
 
           <div class="info-item">
 
-            <span>
-              Brand
-            </span>
+            <span>Brand</span>
 
             <strong>
               {{ vehicle.brand }}
@@ -136,12 +123,9 @@
 
           </div>
 
-
           <div class="info-item">
 
-            <span>
-              Model
-            </span>
+            <span>Model</span>
 
             <strong>
               {{ vehicle.model }}
@@ -149,12 +133,9 @@
 
           </div>
 
-
           <div class="info-item">
 
-            <span>
-              License Plate
-            </span>
+            <span>License Plate</span>
 
             <strong>
               {{ vehicle.licensePlate }}
@@ -162,12 +143,9 @@
 
           </div>
 
-
           <div class="info-item">
 
-            <span>
-              Status
-            </span>
+            <span>Status</span>
 
             <strong>
               {{ vehicle.status }}
@@ -177,23 +155,19 @@
 
         </div>
 
-
-        <!-- FUEL -->
+        <!-- FUEL LEVEL -->
 
         <div class="fuel-section">
 
           <div class="fuel-header">
 
-            <span>
-              Fuel Level
-            </span>
+            <span>Fuel Level</span>
 
             <strong>
               {{ vehicle.fuelLevel }}%
             </strong>
 
           </div>
-
 
           <div class="fuel-track">
 
@@ -210,8 +184,116 @@
 
     </div>
 
+    <!-- =====================================
+         GROUPS AND VEHICLE EXPENSES
+         ===================================== -->
 
-    <!-- DELETE MODAL -->
+    <div class="vehicle-related-grid">
+
+      <!-- ASSIGNED GROUPS -->
+
+      <section class="vehicle-related-card">
+
+        <span class="related-label">
+          GROUP MEMBERSHIP
+        </span>
+
+        <h2>Assigned Groups</h2>
+
+        @if (assignedGroups.length) {
+
+          @for (group of assignedGroups; track group.id) {
+
+            <div class="related-row">
+
+              <div>
+
+                <strong>
+                  {{ group.name }}
+                </strong>
+
+                <span>
+                  {{ group.description }}
+                </span>
+
+              </div>
+
+            </div>
+
+          }
+
+        } @else {
+
+          <p class="related-muted">
+            No assigned groups currently shown.
+          </p>
+
+        }
+
+      </section>
+
+      <!-- VEHICLE EXPENSES -->
+
+      <section class="vehicle-related-card">
+
+        <span class="related-label">
+          VEHICLE EXPENSES
+        </span>
+
+        <h2>Total Visible Expenses</h2>
+
+        <strong class="related-total">
+          {{ formatMoney(totalVehicleExpenses) }}
+        </strong>
+
+        <p class="related-muted">
+          {{ vehicleExpenses.length }} recorded expenses
+          visible to your account.
+        </p>
+
+        @for (expense of vehicleExpenses; track expense.id) {
+
+          <div class="related-row">
+
+            <div>
+
+              <strong>
+                {{ expense.category }}
+              </strong>
+
+              <span>
+                {{ expense.date }} · {{ expense.paidBy }}
+              </span>
+
+            </div>
+
+            <strong class="related-amount">
+              {{ formatMoney(expense.amount) }}
+            </strong>
+
+          </div>
+
+        } @empty {
+
+          <p class="related-muted">
+            No expenses currently shown.
+          </p>
+
+        }
+
+        <a
+          routerLink="/expenses"
+          class="related-link">
+          View Expenses →
+        </a>
+
+      </section>
+
+    </div>
+
+    <!-- =====================================
+         DELETE MODAL
+         ===================================== -->
 
     @if (showDeleteConfirmation) {
 
@@ -223,26 +305,21 @@
           class="delete-modal"
           (click)="$event.stopPropagation()">
 
-
           <div class="delete-icon">
             🗑️
           </div>
-
 
           <span class="delete-label">
             DELETE VEHICLE
           </span>
 
-
           <h2>
             Delete {{ vehicle.name }}?
           </h2>
 
-
           <p>
             This vehicle will be removed from the vehicle list.
           </p>
-
 
           <div class="delete-modal-actions">
 
@@ -252,7 +329,6 @@
               (click)="cancelDelete()">
               Cancel
             </button>
-
 
             <button
               type="button"
