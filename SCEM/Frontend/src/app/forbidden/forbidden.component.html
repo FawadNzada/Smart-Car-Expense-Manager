@@ -1,10 +1,80 @@
-<div class="section">
-  <header>
-    <h1>403 - Forbidden</h1>
-  </header>
+<div class="forbidden-page">
 
-  <main>
-    <p class="error-message">You do not have permission to access this page.</p>
-    <a class="home-link" routerLink="/">Go to Home</a>
-  </main>
+  <div class="forbidden-card">
+
+    <div class="security-label">
+      <span class="security-dot"></span>
+      SECURITY & ACCESS
+    </div>
+
+    <div class="lock-icon">
+
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        aria-hidden="true">
+
+        <rect
+          x="4"
+          y="10"
+          width="16"
+          height="11"
+          rx="3">
+        </rect>
+
+        <path d="M8 10V7a4 4 0 0 1 8 0v3"></path>
+
+        <circle cx="12" cy="15" r="1"></circle>
+
+        <path d="M12 16v2"></path>
+
+      </svg>
+
+    </div>
+
+    <div class="error-code">
+      403
+    </div>
+
+    <h1>Access Denied</h1>
+
+    <p class="error-description">
+      You do not have the required permissions
+      to access this page.
+    </p>
+
+    <div class="security-notice">
+
+      <span class="notice-dot"></span>
+
+      <p>
+        This area is restricted to authorized users.
+        Contact your administrator if you believe
+        you should have access.
+      </p>
+
+    </div>
+
+    <div class="forbidden-actions">
+
+      <a
+        routerLink="/home"
+        class="primary-btn">
+        ← Back to Home
+      </a>
+
+      <a
+        routerLink="/dashboard"
+        class="secondary-btn">
+        Dashboard →
+      </a>
+
+    </div>
+
+    <div class="card-footer">
+      SMART CAR EXPENSE MANAGER
+    </div>
+
+  </div>
+
 </div>
