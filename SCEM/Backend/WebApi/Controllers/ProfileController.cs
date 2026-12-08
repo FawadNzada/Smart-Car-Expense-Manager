@@ -3,6 +3,7 @@
 using System;
 using System.Linq;
 using System.Security.Claims;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 using Microsoft.AspNetCore.Authorization;
@@ -19,6 +20,8 @@ namespace WebApi.Controllers;
 public class ProfileController : ControllerBase
 {
     private readonly ApplicationDbContext _db;
+
+    private const int MaxImageBytes = 1024 * 1024;
 
     public ProfileController(ApplicationDbContext db)
     {
@@ -89,6 +92,126 @@ public class ProfileController : ControllerBase
     }
 
     // =========================================
+    // PHONE VALIDATION
+    // =========================================
+
+    private static bool IsValidPhone(string? phone)
+    {
+        if (string.IsNullOrWhiteSpace(phone))
+        {
+            return true;
+        }
+
+        phone = phone.Trim();
+
+        if (phone.Length > 40)
+        {
+            return false;
+        }
+
+        if (!Regex.IsMatch(phone, @"^\+?[0-9 ()/.\-]+$"))
+        {
+            return false;
+        }
+
+        var digitCount = phone.Count(
+            c => c >= '0' && c <= '9'
+        );
+
+        return digitCount >= 3 && digitCount <= 15;
+    }
+
+    // =========================================
+    // PROFILE IMAGE VALIDATION
+    // =========================================
+
+    private static bool IsValidProfileImage(string? image)
+    {
+        if (string.IsNullOrWhiteSpace(image))
+        {
+            return true;
+        }
+
+        if (image.Length > 1500000)
+        {
+            return false;
+        }
+
+        var separator = image.IndexOf(',');
+
+        if (separator <= 0)
+        {
+            return false;
+        }
+
+        var header = image[..separator];
+        var base64 = image[(separator + 1)..];
+
+        if (header != "data:image/jpeg;base64"
+            && header != "data:image/png;base64"
+            && header != "data:image/webp;base64")
+        {
+            return false;
+        }
+
+        byte[] imageBytes;
+
+        try
+        {
+            imageBytes = Convert.FromBase64String(base64);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+
+        if (imageBytes.Length == 0
+            || imageBytes.Length > MaxImageBytes)
+        {
+            return false;
+        }
+
+        // JPEG file signature
+        if (header == "data:image/jpeg;base64")
+        {
+            return imageBytes.Length >= 4
+                && imageBytes[0] == 0xFF
+                && imageBytes[1] == 0xD8
+                && imageBytes[2] == 0xFF;
+        }
+
+        // PNG file signature
+        if (header == "data:image/png;base64")
+        {
+            byte[] pngSignature =
+            {
+                0x89, 0x50, 0x4E, 0x47,
+                0x0D, 0x0A, 0x1A, 0x0A
+            };
+
+            return imageBytes.Length >= 8
+                && imageBytes.Take(8)
+                    .SequenceEqual(pngSignature);
+        }
+
+        // WebP file signature
+        if (header == "data:image/webp;base64")
+        {
+            return imageBytes.Length >= 12
+                && imageBytes[0] == 0x52
+                && imageBytes[1] == 0x49
+                && imageBytes[2] == 0x46
+                && imageBytes[3] == 0x46
+                && imageBytes[8] == 0x57
+                && imageBytes[9] == 0x45
+                && imageBytes[10] == 0x42
+                && imageBytes[11] == 0x50;
+        }
+
+        return false;
+    }
+
+    // =========================================
     // GET /Profile
     // =========================================
 
@@ -104,7 +227,6 @@ public class ProfileController : ControllerBase
 
         var currentUser = await FindCurrentUserAsync();
 
-        // Create local account if it does not exist yet.
         if (currentUser is null)
         {
             var email =
@@ -165,9 +287,9 @@ public class ProfileController : ControllerBase
             return NotFound("User profile not found.");
         }
 
-        // ================================
+        // =====================================
         // VALIDATION
-        // ================================
+        // =====================================
 
         if (string.IsNullOrWhiteSpace(input.FirstName))
         {
@@ -189,25 +311,30 @@ public class ProfileController : ControllerBase
             return BadRequest("Last name is too long.");
         }
 
-        if (input.Phone?.Length > 40)
+        if (!IsValidPhone(input.Phone))
         {
-            return BadRequest("Phone number is too long.");
+            return BadRequest("Invalid phone number.");
         }
 
-        if (input.ProfileImage?.Length > 1500000)
+        if (!IsValidProfileImage(input.ProfileImage))
         {
-            return BadRequest("Profile image is too large.");
+            return BadRequest(
+                "Invalid profile image. Only JPEG, PNG and WebP up to 1 MB are allowed."
+            );
         }
 
-        // ================================
+        // =====================================
         // UPDATE PROFILE
-        // ================================
+        // =====================================
 
         currentUser.FirstName = input.FirstName.Trim();
 
         currentUser.LastName = input.LastName.Trim();
 
-        currentUser.Phone = input.Phone?.Trim();
+        currentUser.Phone =
+            string.IsNullOrWhiteSpace(input.Phone)
+                ? null
+                : input.Phone.Trim();
 
         currentUser.ProfileImage =
             string.IsNullOrWhiteSpace(input.ProfileImage)

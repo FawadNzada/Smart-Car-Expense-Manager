@@ -3,12 +3,15 @@ import {
   OnInit,
   OnDestroy,
   inject,
-  signal
+  signal,
+  ChangeDetectorRef
 } from '@angular/core';
 
 import { RouterLink } from '@angular/router';
 
 import Keycloak from 'keycloak-js';
+
+import { ProfileService } from '../../services/profile.service';
 
 
 interface FleetVehicle {
@@ -29,6 +32,13 @@ export class HomeComponent implements OnInit, OnDestroy {
 
   private readonly keycloak = inject(Keycloak);
 
+  private readonly profileService = inject(ProfileService);
+
+  private readonly cdr = inject(ChangeDetectorRef);
+
+  private destroyed = false;
+
+
   // ============================
   // AUTHENTICATION
   // ============================
@@ -44,32 +54,33 @@ export class HomeComponent implements OnInit, OnDestroy {
 
   readonly vehicles: FleetVehicle[] = [
 
-  {
-    name: 'Audi A4',
-    brand: 'Audi',
-    image: '/assets/images/vehicles/audi1.png'
-   },
-   {
-    name: 'BMW 3 Series',
-    brand: 'BMW',
-    image: '/assets/images/vehicles/bmw1.png'
-   },
-   {
-    name: 'Mercedes C-Class',
-    brand: 'Mercedes',
-    image: '/assets/images/vehicles/mercedes1.png'
-   },
-   {
-    name: 'Volkswagen Golf',
-    brand: 'Volkswagen',
-    image: '/assets/images/vehicles/vw1.png'
-   }
+    {
+      name: 'Audi A4',
+      brand: 'Audi',
+      image: '/assets/images/vehicles/audi1.png'
+    },
+    {
+      name: 'BMW 3 Series',
+      brand: 'BMW',
+      image: '/assets/images/vehicles/bmw1.png'
+    },
+    {
+      name: 'Mercedes C-Class',
+      brand: 'Mercedes',
+      image: '/assets/images/vehicles/mercedes1.png'
+    },
+    {
+      name: 'Volkswagen Golf',
+      brand: 'Volkswagen',
+      image: '/assets/images/vehicles/vw1.png'
+    }
 
   ];
 
 
-  // First vehicle is duplicated at the end
-  // to create a seamless loop.
+  // ============================
+  // CAROUSEL VEHICLES
+  // ============================
 
   readonly carouselVehicles: FleetVehicle[] = [
     ...this.vehicles,
@@ -91,8 +102,6 @@ export class HomeComponent implements OnInit, OnDestroy {
 
   private resetFrameId?: number;
 
-
-  // Current vehicle
 
   get activeVehicle(): FleetVehicle {
 
@@ -118,10 +127,25 @@ export class HomeComponent implements OnInit, OnDestroy {
       return;
     }
 
+    this.loadNameFromToken();
+
+    await this.loadProfileName();
+
+  }
+
+
+  // ============================
+  // KEYCLOAK TOKEN FALLBACK
+  // ============================
+
+  private loadNameFromToken(): void {
+
     const token = this.keycloak.tokenParsed;
 
     const givenName = token?.['given_name'];
+
     const fullName = token?.['name'];
+
     const username = token?.['preferred_username'];
 
     if (
@@ -130,7 +154,7 @@ export class HomeComponent implements OnInit, OnDestroy {
     ) {
 
       this.firstName =
-        this.extractFirstName(givenName);
+        givenName.trim();
 
     } else if (
       typeof fullName === 'string' &&
@@ -150,25 +174,77 @@ export class HomeComponent implements OnInit, OnDestroy {
 
     }
 
+  }
 
-    // Load Keycloak profile
+
+  // ============================
+  // LOAD PROFILE FROM BACKEND
+  // ============================
+
+  private async loadProfileName(): Promise<void> {
 
     try {
 
       const profile =
-        await this.keycloak.loadUserProfile();
+        await this.profileService.getProfile();
+
+      if (this.destroyed) {
+        return;
+      }
 
       if (profile.firstName?.trim()) {
 
         this.firstName =
-          this.extractFirstName(profile.firstName);
+          profile.firstName.trim();
+
+        this.cdr.markForCheck();
 
       }
 
     } catch (error) {
 
       console.warn(
-        'User profile could not be loaded:',
+        'SCEM profile could not be loaded. Using Keycloak fallback.',
+        error
+      );
+
+      if (!this.destroyed) {
+        await this.loadKeycloakProfile();
+      }
+
+    }
+
+  }
+
+
+  // ============================
+  // KEYCLOAK PROFILE FALLBACK
+  // ============================
+
+  private async loadKeycloakProfile(): Promise<void> {
+
+    try {
+
+      const profile =
+        await this.keycloak.loadUserProfile();
+
+      if (this.destroyed) {
+        return;
+      }
+
+      if (profile.firstName?.trim()) {
+
+        this.firstName =
+          profile.firstName.trim();
+
+        this.cdr.markForCheck();
+
+      }
+
+    } catch (error) {
+
+      console.warn(
+        'Keycloak profile could not be loaded:',
         error
       );
 
@@ -199,8 +275,6 @@ export class HomeComponent implements OnInit, OnDestroy {
   }
 
 
-  // Called when slide animation finishes
-
   onSlideTransitionEnd(event: TransitionEvent): void {
 
     if (event.propertyName !== 'transform') {
@@ -212,16 +286,9 @@ export class HomeComponent implements OnInit, OnDestroy {
       this.vehicles.length
     ) {
 
-      // Disable animation temporarily
-
       this.transitionEnabled.set(false);
 
-      // Jump to first vehicle
-
       this.slideIndex.set(0);
-
-      // Enable animation again
-      // after the browser has rendered the reset
 
       this.animationFrameId = requestAnimationFrame(() => {
 
@@ -282,6 +349,8 @@ export class HomeComponent implements OnInit, OnDestroy {
   // ============================
 
   ngOnDestroy(): void {
+
+    this.destroyed = true;
 
     if (this.carouselTimer) {
 
