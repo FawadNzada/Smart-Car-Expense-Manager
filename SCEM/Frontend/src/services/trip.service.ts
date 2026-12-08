@@ -8,6 +8,7 @@ export interface Trip {
   licensePlate: string;
   vehicleImage: string;
   driver: string;
+  driverId?: number;
   startLocation: string;
   destination: string;
   date: string;

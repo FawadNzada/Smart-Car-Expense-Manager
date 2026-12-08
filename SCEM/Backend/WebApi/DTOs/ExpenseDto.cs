@@ -12,5 +12,6 @@ public record ExpenseDto(
     string LicensePlate,
     int? TripId,
     string TripRoute,
-    string Notes
+    string Notes,
+    int PaidById = 0
 );

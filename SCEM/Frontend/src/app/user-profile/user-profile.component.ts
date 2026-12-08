@@ -44,7 +44,6 @@ export class UserProfileComponent implements OnInit {
   }
 
   // No sample names, emails, phone numbers or fabricated registration dates.
-  private activityIdentity = '';
 
   profileId: number | null = null;
   firstName = '';
@@ -95,6 +94,9 @@ export class UserProfileComponent implements OnInit {
     try {
       this.applyProfile(await this.profileService.getProfile());
       this.expenseService.loadExpenses();
+      this.tripService.loadTrips();
+      this.reservationService.loadReservations();
+      this.groupService.loadGroups();
     } catch {
       this.name = 'Profile unavailable';
       this.profileLoadError = 'Could not load your profile. Please sign in again or try later.';
@@ -108,7 +110,6 @@ export class UserProfileComponent implements OnInit {
     this.firstName = profile.firstName;
     this.lastName = profile.lastName;
     this.name = `${profile.firstName} ${profile.lastName}`.trim();
-    this.activityIdentity = this.name;
     this.email = profile.email;
     this.phone = profile.phone ?? '';
     this.profileImage = profile.profileImage;
@@ -121,14 +122,8 @@ export class UserProfileComponent implements OnInit {
     return isPlatformBrowser(this.platformId);
   }
 
-  private belongsToCurrentUser(person: string): boolean {
-    const target = person.trim().toLocaleLowerCase();
-    const fullName = this.activityIdentity.trim().toLocaleLowerCase();
-    if (!target || !fullName) return false;
-
-    // API uses full names; older records may contain only a first name.
-    return target === fullName ||
-      (!target.includes(' ') && target === fullName.split(/\s+/)[0]);
+  private belongsToCurrentUser(userId: number | undefined): boolean {
+    return this.profileId !== null && userId === this.profileId;
   }
 
   /* =========================
@@ -254,6 +249,9 @@ export class UserProfileComponent implements OnInit {
       this.applyProfile(updated);
       this.editMode = false;
       this.expenseService.loadExpenses();
+      this.tripService.loadTrips();
+      this.reservationService.loadReservations();
+      this.groupService.loadGroups();
     } catch {
       this.errorMessage = 'Could not save your profile. Please try again.';
     } finally {
@@ -311,10 +309,9 @@ export class UserProfileComponent implements OnInit {
 
     return this.groupService.groups
       .filter(group =>
-        group.members.some(member =>
-          this.belongsToCurrentUser(
-            member
-          )
+        this.belongsToCurrentUser(group.ownerId) ||
+        (group.memberDetails ?? []).some(member =>
+          this.belongsToCurrentUser(member.userId)
         )
       );
   }
@@ -330,7 +327,7 @@ export class UserProfileComponent implements OnInit {
     const leaveableGroup =
       this.userGroups.find(group =>
         !this.belongsToCurrentUser(
-          group.owner
+          group.ownerId
         )
       );
 
@@ -365,7 +362,7 @@ export class UserProfileComponent implements OnInit {
 
 
     return this.belongsToCurrentUser(
-      group.owner
+      group.ownerId
     );
   }
 
@@ -406,7 +403,7 @@ export class UserProfileComponent implements OnInit {
     return this.tripService.trips
       .filter(trip =>
         this.belongsToCurrentUser(
-          trip.driver
+          trip.driverId
         )
       )
       .length;
@@ -422,7 +419,7 @@ export class UserProfileComponent implements OnInit {
     return this.expenseService.expenses
       .filter(expense =>
         this.belongsToCurrentUser(
-          expense.paidBy
+          expense.paidById
         )
       )
       .reduce(
@@ -451,7 +448,7 @@ export class UserProfileComponent implements OnInit {
       .reservations
       .filter(reservation =>
         this.belongsToCurrentUser(
-          reservation.driver
+          reservation.driverId
         )
       )
       .length;
@@ -475,7 +472,7 @@ export class UserProfileComponent implements OnInit {
 
       if (
         !this.belongsToCurrentUser(
-          trip.driver
+          trip.driverId
         )
       ) {
         continue;
@@ -525,7 +522,7 @@ export class UserProfileComponent implements OnInit {
 
       if (
         !this.belongsToCurrentUser(
-          trip.driver
+          trip.driverId
         )
       ) {
         continue;
@@ -568,7 +565,7 @@ export class UserProfileComponent implements OnInit {
 
       if (
         !this.belongsToCurrentUser(
-          reservation.driver
+          reservation.driverId
         )
       ) {
         continue;
@@ -609,7 +606,7 @@ export class UserProfileComponent implements OnInit {
 
       if (
         !this.belongsToCurrentUser(
-          expense.paidBy
+          expense.paidById
         )
       ) {
         continue;

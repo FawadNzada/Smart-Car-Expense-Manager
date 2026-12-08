@@ -46,7 +46,8 @@ public class TripController : ControllerBase
         int? EndMileage,
         string Status,
         string Notes,
-        bool CanManage
+        bool CanManage,
+        int DriverId
     );
 
     public record CreateTripDto(
@@ -116,7 +117,8 @@ public class TripController : ControllerBase
             trip.EndMileage,
             trip.Status,
             trip.Notes ?? "",
-            trip.DriverId == currentUserId
+            trip.DriverId == currentUserId,
+            trip.DriverId
         );
     }
 

@@ -55,7 +55,8 @@ public class ExpenseController : ControllerBase
             trip is null
                 ? ""
                 : $"{trip.StartLocation} → {trip.Destination}",
-            expense.Notes ?? ""
+            expense.Notes ?? "",
+            expense.PaidById
         );
     }
 

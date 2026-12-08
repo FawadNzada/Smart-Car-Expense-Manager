@@ -42,7 +42,8 @@ public class ReservationController : ControllerBase
         string EndTime,
         string Status,
         string Notes,
-        bool CanManage
+        bool CanManage,
+        int DriverId
     );
 
     public record CreateReservationDto(
@@ -99,7 +100,8 @@ public class ReservationController : ControllerBase
             ),
             reservation.Status,
             reservation.Notes ?? "",
-            reservation.DriverId == currentUserId
+            reservation.DriverId == currentUserId,
+            reservation.DriverId
         );
     }
 

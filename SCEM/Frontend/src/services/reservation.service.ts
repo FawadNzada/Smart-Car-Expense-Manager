@@ -8,6 +8,7 @@ export interface Reservation {
   licensePlate: string;
   vehicleImage: string;
   driver: string;
+  driverId?: number;
   date: string;
   startTime: string;
   endTime: string;

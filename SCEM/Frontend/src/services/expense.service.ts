@@ -8,6 +8,7 @@ export interface Expense {
   amount: number;
   date: string;
   paidBy: string;
+  paidById?: number;
   vehicleName: string;
   licensePlate: string;
   tripId: number | null;
