@@ -8,5 +8,6 @@ public record ExpenseInputDto(
     decimal Amount,
     string Date,
     int? TripId,
-    string? Notes
+    string? Notes,
+    int? PaidById = null
 );

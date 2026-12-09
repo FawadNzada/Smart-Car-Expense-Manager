@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 
 import { VehicleService } from '../../services/vehicle.service';
 import { TripService } from '../../services/trip.service';
-import { ExpenseService } from '../../services/expense.service';
+import { ExpenseService, ExpensePayer } from '../../services/expense.service';
 
 @Component({
   selector: 'app-create-expense',
@@ -27,6 +27,15 @@ export class CreateExpenseComponent {
 
   selectedLicensePlate = '';
   selectedTripId = 0;
+  selectedPayerId: number | null = null;
+  payers: ExpensePayer[] = [];
+  isLoadingPayers = false;
+  payerError = '';
+  private payerRequest = 0;
+
+  get selectedPayer() {
+    return this.payers.find(payer => payer.id === this.selectedPayerId);
+  }
 
   category = 'Fuel';
   amount = 0;
@@ -80,9 +89,30 @@ export class CreateExpenseComponent {
   // FAHRZEUG GEÄNDERT
   // =========================================
 
-  vehicleChanged(): void {
-
+  async vehicleChanged(): Promise<void> {
     this.selectedTripId = 0;
+    this.selectedPayerId = null;
+    this.payers = [];
+    this.payerError = '';
+    const request = ++this.payerRequest;
+    const plate = this.selectedLicensePlate;
+    this.isLoadingPayers = !!plate;
+    if (!plate) return;
+
+    try {
+      const payers = await this.expenseService.getPayers(plate);
+      if (request !== this.payerRequest) return;
+      this.payers = payers;
+      if (payers.length === 0) {
+        this.payerError = 'No eligible payers found.';
+      }
+    } catch (error) {
+      if (request !== this.payerRequest) return;
+      console.error('Error loading payers:', error);
+      this.payerError = 'Could not load payers. Please select the vehicle again.';
+    } finally {
+      if (request === this.payerRequest) this.isLoadingPayers = false;
+    }
   }
 
   // =========================================
@@ -128,6 +158,12 @@ export class CreateExpenseComponent {
       this.errorMessage =
         'Please select a vehicle.';
 
+      return;
+    }
+
+    const payer = this.selectedPayer;
+    if (this.isLoadingPayers || !payer) {
+      this.errorMessage = 'Please select an eligible payer.';
       return;
     }
 
@@ -229,9 +265,8 @@ export class CreateExpenseComponent {
 
           date: this.expenseDate,
 
-          // Wird vom Backend anhand
-          // des Keycloak-Logins bestimmt.
-          paidBy: '',
+          paidBy: payer.name,
+          paidById: payer.id,
 
           tripId: trip?.id ?? null,
 

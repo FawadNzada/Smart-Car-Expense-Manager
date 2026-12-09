@@ -161,13 +161,47 @@
 
       <div class="form-group">
 
-        <label>Paid By</label>
+        <label for="expense-payer">
+          Paid By
+        </label>
 
-        <input
-          type="text"
-          value="Assigned automatically from your login"
-          readonly
+        <select
+          id="expense-payer"
+          [(ngModel)]="selectedPayerId"
+          [disabled]="
+            isSaving ||
+            isLoadingPayers ||
+            !selectedLicensePlate ||
+            !payers.length
+          "
         >
+
+          <option [ngValue]="null">
+
+            {{ isLoadingPayers
+              ? 'Loading payers...'
+              : 'Select payer'
+            }}
+
+          </option>
+
+          @for (payer of payers; track payer.id) {
+
+            <option [ngValue]="payer.id">
+              {{ payer.name }}
+            </option>
+
+          }
+
+        </select>
+
+        @if (payerError) {
+
+          <p class="form-error" role="alert">
+            {{ payerError }}
+          </p>
+
+        }
 
       </div>
 
@@ -301,7 +335,7 @@
           <span>Paid By</span>
 
           <strong>
-            Current User
+            {{ selectedPayer?.name || 'Select payer' }}
           </strong>
 
         </div>

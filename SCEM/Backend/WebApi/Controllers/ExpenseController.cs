@@ -109,6 +109,68 @@ public class ExpenseController : ControllerBase
     }
 
     // =========================================
+    // ZULÄSSIGE ZAHLER EINES FAHRZEUGS
+    // =========================================
+
+    private async Task<List<int>> GetAllowedPayerIdsAsync(
+        int currentUserId, int vehicleId)
+    {
+        var groups = await _uow.GroupRepository.GetNoTrackingAsync(
+            group => (group.OwnerId == currentUserId
+                || group.UserGroups.Any(m => m.UserId == currentUserId))
+                && group.Vehicles.Any(v => v.Id == vehicleId),
+            null,
+            nameof(Group.UserGroups)
+        );
+
+        var payerIds = new HashSet<int> { currentUserId };
+
+        foreach (var group in groups)
+        {
+            payerIds.Add(group.OwnerId);
+
+            foreach (var membership in group.UserGroups)
+                payerIds.Add(membership.UserId);
+        }
+
+        return payerIds.ToList();
+    }
+
+    // GET /Expense/payers?licensePlate=...
+    [HttpGet("payers")]
+    public async Task<IActionResult> GetPayersAsync(
+        [FromQuery] string licensePlate)
+    {
+        if (string.IsNullOrWhiteSpace(licensePlate))
+            return BadRequest("Vehicle is required.");
+
+        var currentUser = await FindCurrentUserAsync();
+
+        if (currentUser is null)
+            return Conflict("Current user was not found in the database.");
+
+        var vehicles = await _uow.VehicleRepository.GetAsync();
+        var vehicle = vehicles.FirstOrDefault(v => string.Equals(
+            v.LicensePlate, licensePlate.Trim(),
+            StringComparison.OrdinalIgnoreCase));
+
+        if (vehicle is null)
+            return NotFound("Vehicle not found.");
+
+        var payerIds = await GetAllowedPayerIdsAsync(
+            currentUser.Id, vehicle.Id);
+
+        var users = await _uow.UserRepository.GetNoTrackingAsync(
+            user => payerIds.Contains(user.Id));
+
+        return Ok(users.Select(user => new
+        {
+            id = user.Id,
+            name = $"{user.FirstName} {user.LastName}".Trim()
+        }).OrderBy(user => user.name).ThenBy(user => user.id).ToList());
+    }
+
+    // =========================================
     // VALIDATION
     // =========================================
 
@@ -261,6 +323,18 @@ public class ExpenseController : ControllerBase
         if (vehicle is null)
             return NotFound("Vehicle not found.");
 
+        // Ohne Zahler-ID bleiben bestehende POST-Aufrufe kompatibel.
+        var payerId = input.PaidById ?? currentUser.Id;
+        var allowedPayerIds = await GetAllowedPayerIdsAsync(
+            currentUser.Id, vehicle.Id);
+
+        if (!allowedPayerIds.Contains(payerId))
+            return StatusCode(403, "Selected payer is not allowed for this vehicle.");
+
+        var payer = await _uow.UserRepository.GetByIdAsync(payerId);
+        if (payer is null)
+            return BadRequest("Selected payer was not found.");
+
         Trip? trip = null;
 
         if (input.TripId.HasValue)
@@ -297,7 +371,7 @@ public class ExpenseController : ControllerBase
             Category = input.Category.Trim(),
             Amount = input.Amount,
             Date = expenseDate,
-            PaidById = currentUser.Id,
+            PaidById = payerId,
             VehicleId = vehicle.Id,
             TripId = trip?.Id,
             Notes = input.Notes?.Trim()
