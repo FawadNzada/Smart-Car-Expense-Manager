@@ -70,7 +70,6 @@ export class GroupService {
             ...mappedGroups
           );
 
-          // Mitglieder jeder Gruppe aus SQLite laden
           for (const group of mappedGroups) {
 
             void this.loadMembersInBackend(group)
@@ -104,7 +103,7 @@ export class GroupService {
       id: group.id,
       name: group.name,
       description: group.description || '',
-      owner: 'You',
+      owner: 'Unknown',
       ownerId: group.ownerId,
       createdAt: group.createdAt.slice(0, 10),
       members: [],
@@ -137,7 +136,33 @@ export class GroupService {
 
     const mappedGroup = this.mapGroup(createdGroup);
 
-    this.groups.push(mappedGroup);
+    // Mitglieder sofort nach der Erstellung laden.
+    try {
+
+      await this.loadMembersInBackend(mappedGroup);
+
+    } catch (error) {
+
+      console.error(
+        'Group created, but members could not be loaded:',
+        error
+      );
+
+    }
+
+    const existingIndex = this.groups.findIndex(
+      group => group.id === mappedGroup.id
+    );
+
+    if (existingIndex >= 0) {
+
+      this.groups[existingIndex] = mappedGroup;
+
+    } else {
+
+      this.groups.push(mappedGroup);
+
+    }
 
     return mappedGroup;
   }
@@ -225,7 +250,7 @@ export class GroupService {
   }
 
   // =========================================
-  // NEU: MITGLIEDER LADEN
+  // MITGLIEDER LADEN
   // =========================================
 
   async loadMembersInBackend(
@@ -244,7 +269,7 @@ export class GroupService {
   }
 
   // =========================================
-  // NEU: MITGLIED HINZUFÜGEN
+  // MITGLIED HINZUFÜGEN
   // =========================================
 
   async addMemberInBackend(
@@ -279,7 +304,7 @@ export class GroupService {
   }
 
   // =========================================
-  // NEU: MITGLIED ENTFERNEN
+  // MITGLIED ENTFERNEN
   // =========================================
 
   async removeMemberInBackend(
@@ -319,13 +344,20 @@ export class GroupService {
 
     group.memberDetails = [...members];
 
-    // Das Backend markiert den Gruppenbesitzer mit isOwner.
-    const owner = members.find(member => member.isOwner === true);
+    const owner = members.find(
+      member => member.isOwner === true
+    );
+
     if (owner) {
-      const ownerName = [owner.firstName, owner.lastName]
+
+      const ownerName = [
+        owner.firstName,
+        owner.lastName
+      ]
         .filter(Boolean)
         .join(' ')
         .trim();
+
       group.owner = ownerName || owner.email;
     }
 
