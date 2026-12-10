@@ -44,134 +44,227 @@ import { canActivateAuthRole } from './guards/auth-role.guard';
 export const routes: Routes = [
 
   // =========================================
-  // HOME & DASHBOARD
-  // =========================================
-
-  { path: '', redirectTo: '/home', pathMatch: 'full' },
-
-  { path: 'home', component: HomeComponent },
-
-  { path: 'dashboard', component: DashboardComponent },
-
-
-  // =========================================
-  // VEHICLES
-  // =========================================
-
-  { path: 'vehicles', component: VehiclesComponent },
-
-  { path: 'createvehicle', component: CreateVehicleComponent },
-
-  {
-    path: 'vehicles/edit/:licensePlate',
-    component: EditVehicleComponent,
-    canActivate: [canActivateAuthRole],
-    data: { role: 'myAdminRole' }
-  },
-
-  {
-    path: 'vehicles/:licensePlate',
-    component: VehicleDetailsComponent
-  },
-
-
-  // =========================================
-  // RESERVATIONS
-  // =========================================
-
-  { path: 'reservations', component: ReservationsComponent },
-
-  { path: 'createreservation', component: CreateReservationComponent },
-
-  { path: 'reservations/edit/:id', component: EditReservationComponent },
-
-  { path: 'reservations/:id', component: ReservationDetailsComponent },
-
-
-  // =========================================
-  // TRIPS
-  // =========================================
-
-  { path: 'trips', component: TripsComponent },
-
-  { path: 'createtrip', component: CreateTripComponent },
-
-  { path: 'trips/edit/:id', component: EditTripComponent },
-
-  { path: 'trips/:id', component: TripDetailsComponent },
-
-
-  // =========================================
-  // EXPENSES
-  // =========================================
-
-  { path: 'expenses', component: ExpensesComponent },
-
-  { path: 'createexpense', component: CreateExpenseComponent },
-
-  { path: 'expenses/edit/:id', component: EditExpenseComponent },
-
-  { path: 'expenses/:id', component: ExpenseDetailsComponent },
-
-
-  // =========================================
-  // DEBTS
-  // =========================================
-
-  { path: 'debts', component: DebtsComponent },
-
-  { path: 'createdebt', component: CreateDebtComponent },
-
-  { path: 'debts/edit/:id', component: EditDebtComponent },
-
-  { path: 'debts/:id', component: DebtDetailsComponent },
-
-
-  // =========================================
-  // GROUPS
-  // =========================================
-
-  { path: 'groups', component: GroupsComponent },
-
-  { path: 'creategroup', component: CreateGroupComponent },
-
-  { path: 'groups/edit/:id', component: EditGroupComponent },
-
-  { path: 'groups/:id', component: GroupDetailsComponent },
-
-
-  // =========================================
-  // STATISTICS
-  // =========================================
-
-  { path: 'statistics', component: StatisticsComponent },
-
-
-  // =========================================
-  // ADMINISTRATION
+  // PUBLIC PAGES
   // =========================================
 
   {
-    path: 'admin',
-    component: AdminComponent,
-    canActivate: [canActivateAuthRole],
-    data: { role: 'myAdminRole' }
+    path: '',
+    redirectTo: '/home',
+    pathMatch: 'full'
   },
 
+  {
+    path: 'home',
+    component: HomeComponent
+  },
+
+  {
+    path: 'forbidden',
+    component: ForbiddenComponent
+  },
 
   // =========================================
-  // USER PROFILE
+  // PROTECTED PAGES
   // =========================================
 
-  { path: 'profile', component: UserProfileComponent },
+  {
+    path: '',
+    canActivateChild: [canActivateAuthRole],
 
+    children: [
+
+      // =====================================
+      // DASHBOARD
+      // =====================================
+
+      {
+        path: 'dashboard',
+        component: DashboardComponent
+      },
+
+      // =====================================
+      // VEHICLES
+      // =====================================
+
+      {
+        path: 'vehicles',
+        component: VehiclesComponent
+      },
+
+      {
+        path: 'createvehicle',
+        component: CreateVehicleComponent
+      },
+
+      {
+        path: 'vehicles/edit/:licensePlate',
+        component: EditVehicleComponent,
+        data: { role: 'myAdminRole' }
+      },
+
+      {
+        path: 'vehicles/:licensePlate',
+        component: VehicleDetailsComponent
+      },
+
+      // =====================================
+      // RESERVATIONS
+      // =====================================
+
+      {
+        path: 'reservations',
+        component: ReservationsComponent
+      },
+
+      {
+        path: 'createreservation',
+        component: CreateReservationComponent
+      },
+
+      {
+        path: 'reservations/edit/:id',
+        component: EditReservationComponent
+      },
+
+      {
+        path: 'reservations/:id',
+        component: ReservationDetailsComponent
+      },
+
+      // =====================================
+      // TRIPS
+      // =====================================
+
+      {
+        path: 'trips',
+        component: TripsComponent
+      },
+
+      {
+        path: 'createtrip',
+        component: CreateTripComponent
+      },
+
+      {
+        path: 'trips/edit/:id',
+        component: EditTripComponent
+      },
+
+      {
+        path: 'trips/:id',
+        component: TripDetailsComponent
+      },
+
+      // =====================================
+      // EXPENSES
+      // =====================================
+
+      {
+        path: 'expenses',
+        component: ExpensesComponent
+      },
+
+      {
+        path: 'createexpense',
+        component: CreateExpenseComponent
+      },
+
+      {
+        path: 'expenses/edit/:id',
+        component: EditExpenseComponent
+      },
+
+      {
+        path: 'expenses/:id',
+        component: ExpenseDetailsComponent
+      },
+
+      // =====================================
+      // DEBTS
+      // =====================================
+
+      {
+        path: 'debts',
+        component: DebtsComponent
+      },
+
+      {
+        path: 'createdebt',
+        component: CreateDebtComponent
+      },
+
+      {
+        path: 'debts/edit/:id',
+        component: EditDebtComponent
+      },
+
+      {
+        path: 'debts/:id',
+        component: DebtDetailsComponent
+      },
+
+      // =====================================
+      // GROUPS
+      // =====================================
+
+      {
+        path: 'groups',
+        component: GroupsComponent
+      },
+
+      {
+        path: 'creategroup',
+        component: CreateGroupComponent
+      },
+
+      {
+        path: 'groups/edit/:id',
+        component: EditGroupComponent
+      },
+
+      {
+        path: 'groups/:id',
+        component: GroupDetailsComponent
+      },
+
+      // =====================================
+      // STATISTICS
+      // =====================================
+
+      {
+        path: 'statistics',
+        component: StatisticsComponent
+      },
+
+      // =====================================
+      // ADMINISTRATION
+      // =====================================
+
+      {
+        path: 'admin',
+        component: AdminComponent,
+        data: { role: 'myAdminRole' }
+      },
+
+      // =====================================
+      // USER PROFILE
+      // =====================================
+
+      {
+        path: 'profile',
+        component: UserProfileComponent
+      }
+
+    ]
+  },
 
   // =========================================
-  // ERROR PAGES
+  // UNKNOWN ROUTES
   // =========================================
 
-  { path: 'forbidden', component: ForbiddenComponent },
-
-  { path: '**', redirectTo: '/home' }
+  {
+    path: '**',
+    redirectTo: '/home'
+  }
 
 ];
