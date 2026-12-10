@@ -1,8 +1,213 @@
-<h1>Welcome (Admin)</h1>
+<div class="admin-page">
 
-<div>
-  TODO ... Create admin page.
+  <!-- HEADER -->
+
+  <div class="admin-header">
+
+    <div>
+
+      <span class="section-label">
+        SYSTEM ADMINISTRATION
+      </span>
+
+      <h1>Admin Dashboard</h1>
+
+      <p>
+        Welcome, {{ adminName }}.
+        Manage your Smart Car Expense Manager.
+      </p>
+
+    </div>
+
+    <div class="admin-badge">
+
+      <span class="status-dot"></span>
+
+      Administrator
+
+    </div>
+
+  </div>
+
+  <!-- ADMIN OVERVIEW -->
+
+  <div class="overview-card">
+
+    <div class="overview-content">
+
+      <span class="section-label">
+        CONTROL CENTER
+      </span>
+
+      <h2>System Management</h2>
+
+      <p>
+        Access and manage the core areas of SCEM
+        from one central place.
+      </p>
+
+    </div>
+
+    <div class="shield-icon">
+
+      <svg viewBox="0 0 24 24" fill="none">
+
+        <path
+          d="M12 2L21 6V12C21 17 17 21 12 23C7 21 3 17 3 12V6L12 2Z">
+        </path>
+
+        <path d="M8 12L11 15L16 9"></path>
+
+      </svg>
+
+    </div>
+
+  </div>
+
+  <!-- MANAGEMENT -->
+
+  <div class="management-header">
+
+    <h2>Management</h2>
+
+    <p>Access application modules.</p>
+
+  </div>
+
+  <div class="management-grid">
+
+    <!-- VEHICLES -->
+
+    <a routerLink="/vehicles" class="management-card">
+
+      <div class="card-icon">
+
+        <svg viewBox="0 0 24 24" fill="none">
+
+          <path d="M5 17H19V11L17 5H7L5 11V17Z"></path>
+          <path d="M5 11H19"></path>
+          <path d="M7 17V20M17 17V20"></path>
+          <circle cx="8" cy="14" r="1"></circle>
+          <circle cx="16" cy="14" r="1"></circle>
+
+        </svg>
+
+      </div>
+
+      <h3>Vehicle Management</h3>
+
+      <p>
+        View, edit and manage vehicles.
+      </p>
+
+      <span class="card-link">
+        Manage vehicles →
+      </span>
+
+    </a>
+
+    <!-- GROUPS -->
+
+    <a routerLink="/groups" class="management-card">
+
+      <div class="card-icon">
+
+        <svg viewBox="0 0 24 24" fill="none">
+
+          <circle cx="9" cy="7" r="3"></circle>
+          <path d="M3 21V17A6 6 0 0 1 15 17V21"></path>
+          <path d="M16 4A3 3 0 0 1 16 10"></path>
+          <path d="M18 13A5 5 0 0 1 22 18V21"></path>
+
+        </svg>
+
+      </div>
+
+      <h3>My Groups</h3>
+
+      <p>
+        View and manage your shared groups.
+      </p>
+
+      <span class="card-link">
+        Open groups →
+      </span>
+
+    </a>
+
+    <!-- EXPENSES -->
+
+    <a routerLink="/expenses" class="management-card">
+
+      <div class="card-icon">
+
+        <svg viewBox="0 0 24 24" fill="none">
+
+          <rect x="4" y="3" width="16" height="18" rx="2"></rect>
+          <path d="M8 8H16M8 12H16M8 16H13"></path>
+
+        </svg>
+
+      </div>
+
+      <h3>Expenses</h3>
+
+      <p>
+        Review your accessible vehicle expenses.
+      </p>
+
+      <span class="card-link">
+        View expenses →
+      </span>
+
+    </a>
+
+    <!-- STATISTICS -->
+
+    <a routerLink="/statistics" class="management-card">
+
+      <div class="card-icon">
+
+        <svg viewBox="0 0 24 24" fill="none">
+
+          <path d="M3 3V21H21"></path>
+          <path d="M7 17V12M12 17V7M17 17V4"></path>
+
+        </svg>
+
+      </div>
+
+      <h3>Statistics</h3>
+
+      <p>
+        Review financial and vehicle statistics.
+      </p>
+
+      <span class="card-link">
+        View statistics →
+      </span>
+
+    </a>
+
+  </div>
+
+  <!-- SECURITY -->
+
+  <div class="security-card">
+
+    <span class="status-dot"></span>
+
+    <div>
+
+      <h3>Restricted Area</h3>
+
+      <p>
+        This dashboard is restricted to users
+        with administrator permissions.
+      </p>
+
+    </div>
+
+  </div>
+
 </div>
-<br/>
-<h1>Admin DANGER ZONE</h1>
-<button class="btn btn-danger btn-sm" (click)="initDatabase()">Init Database</button>

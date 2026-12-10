@@ -1,22 +1,24 @@
 import { Component, inject } from '@angular/core';
-import { AdminService } from '../../services/admin.service';
+import { RouterLink } from '@angular/router';
+import Keycloak from 'keycloak-js';
+
 @Component({
   selector: 'app-admin',
+  standalone: true,
+  imports: [RouterLink],
   templateUrl: './admin.component.html',
   styleUrls: ['./admin.component.css']
 })
 export class AdminComponent {
 
-  private adminService = inject(AdminService);
+  private readonly keycloak = inject(Keycloak);
 
-  initDatabase(): void {
-    if (confirm(`Do you really want to delete everything and re-initialize the database?`)) {
-      this.adminService.initDatabase().subscribe({
-        next: () => { },
-        error: error => {
-          console.error('Error deleting:');
-        }
-      });
-    }
+  get adminName(): string {
+
+    const token = this.keycloak.tokenParsed;
+
+    return token?.['given_name']
+      || token?.['preferred_username']
+      || 'Administrator';
   }
 }
