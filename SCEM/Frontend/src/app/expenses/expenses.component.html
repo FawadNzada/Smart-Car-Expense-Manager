@@ -1,6 +1,196 @@
 <div class="expenses-page">
-  <div class="expenses-header"><div><span class="eyebrow">EXPENSE MANAGEMENT</span><h1>Expenses</h1><p>Track vehicle and trip related expenses.</p></div><a routerLink="/createexpense" class="new-expense-btn">+ New Expense</a></div>
-  <div class="summary-grid"><div class="summary-card"><span>Total Expenses</span><strong>{{money(totalExpenses)}}</strong></div><div class="summary-card"><span>Fuel</span><strong>{{money(categoryTotal('Fuel'))}}</strong></div><div class="summary-card"><span>Parking</span><strong>{{money(categoryTotal('Parking'))}}</strong></div><div class="summary-card"><span>Maintenance</span><strong>{{money(categoryTotal('Maintenance'))}}</strong></div></div>
-  <div class="expense-tabs">@for(f of ['All','Fuel','Parking','Maintenance','Other'];track f){<button [class]="tabClass(f)" (click)="setFilter(f)">{{f}}</button>}</div>
-  <div class="expenses-list">@if(!filteredExpenses.length){<div class="empty-state"><div class="empty-icon">💶</div><h3>No expenses found</h3><p>There are currently no expenses in this category.</p></div>}@else{@for(e of filteredExpenses;track e.id){<a [routerLink]="['/expenses',e.id]" class="expense-card expense-card-link"><div [class]="'category-icon '+categoryClass(e.category)">{{icon(e.category)}}</div><div class="expense-main"><div class="expense-title-row"><div><h2>{{e.category}}</h2><span class="vehicle-name">{{e.vehicleName}} · {{e.licensePlate}}</span></div><strong class="expense-amount">{{money(e.amount)}}</strong></div><div class="expense-info-grid"><div class="info-box"><span>Paid By</span><strong>{{e.paidBy}}</strong></div><div class="info-box"><span>Date</span><strong>{{e.date | date:'dd MMM yyyy'}}</strong></div><div class="info-box"><span>Trip</span><strong>{{e.tripRoute || 'No trip'}}</strong></div><div class="info-box"><span>Notes</span><strong>{{e.notes || '-'}}</strong></div></div></div></a>}}</div>
+
+  <!-- HEADER -->
+  <div class="expenses-header">
+    <div>
+      <span class="eyebrow">EXPENSE MANAGEMENT</span>
+      <h1>Expenses</h1>
+      <p>Track vehicle and trip related expenses.</p>
+    </div>
+
+    <a routerLink="/createexpense" class="new-expense-btn">
+      + New Expense
+    </a>
+  </div>
+
+  <!-- SUMMARY -->
+  <div class="summary-grid">
+
+    <div class="summary-card">
+      <span>Total Expenses</span>
+      <strong>{{ money(totalExpenses) }}</strong>
+    </div>
+
+    <div class="summary-card">
+      <span>Fuel</span>
+      <strong>{{ money(categoryTotal('Fuel')) }}</strong>
+    </div>
+
+    <div class="summary-card">
+      <span>Parking</span>
+      <strong>{{ money(categoryTotal('Parking')) }}</strong>
+    </div>
+
+    <div class="summary-card">
+      <span>Maintenance</span>
+      <strong>{{ money(categoryTotal('Maintenance')) }}</strong>
+    </div>
+
+  </div>
+
+  <!-- CATEGORY FILTER -->
+  <div class="expense-tabs">
+
+    @for (f of ['All', 'Fuel', 'Parking', 'Maintenance', 'Other']; track f) {
+
+      <button
+        type="button"
+        [class]="tabClass(f)"
+        [attr.aria-pressed]="activeFilter === f"
+        (click)="setFilter(f)"
+      >
+        {{ f }}
+      </button>
+
+    }
+
+  </div>
+
+  <!-- SEARCH AND DATE FILTER -->
+  <div class="expense-filter-panel">
+
+    <label>
+      Search
+      <input
+        type="search"
+        [(ngModel)]="searchText"
+        placeholder="Vehicle, payer, notes..."
+      >
+    </label>
+
+    <label>
+      From
+      <input
+        type="date"
+        [(ngModel)]="dateFrom"
+      >
+    </label>
+
+    <label>
+      To
+      <input
+        type="date"
+        [(ngModel)]="dateTo"
+      >
+    </label>
+
+    <button
+      type="button"
+      class="reset-filter-btn"
+      (click)="resetFilters()"
+    >
+      Reset filters
+    </button>
+
+  </div>
+
+  <!-- DATE VALIDATION -->
+  @if (invalidDateRange) {
+
+    <p class="filter-error" role="alert">
+      The end date must not be before the start date.
+    </p>
+
+  }
+
+  <!-- FILTER RESULTS -->
+  <div class="filter-results" aria-live="polite">
+    {{ filteredExpenses.length }} results · {{ money(filteredTotal) }}
+  </div>
+
+  <!-- EXPENSE LIST -->
+  <div class="expenses-list">
+
+    @if (!filteredExpenses.length) {
+
+      <div class="empty-state">
+
+        <div class="empty-icon">💶</div>
+
+        <h3>No expenses found</h3>
+
+        <p>No expenses match your current filters.</p>
+
+      </div>
+
+    } @else {
+
+      @for (e of filteredExpenses; track e.id) {
+
+        <a
+          [routerLink]="['/expenses', e.id]"
+          class="expense-card expense-card-link"
+        >
+
+          <!-- CATEGORY ICON -->
+          <div [class]="'category-icon ' + categoryClass(e.category)">
+            {{ icon(e.category) }}
+          </div>
+
+          <div class="expense-main">
+
+            <!-- EXPENSE TITLE -->
+            <div class="expense-title-row">
+
+              <div>
+
+                <h2>{{ e.category }}</h2>
+
+                <span class="vehicle-name">
+                  {{ e.vehicleName }} · {{ e.licensePlate }}
+                </span>
+
+              </div>
+
+              <strong class="expense-amount">
+                {{ money(e.amount) }}
+              </strong>
+
+            </div>
+
+            <!-- EXPENSE DETAILS -->
+            <div class="expense-info-grid">
+
+              <div class="info-box">
+                <span>Paid By</span>
+                <strong>{{ e.paidBy }}</strong>
+              </div>
+
+              <div class="info-box">
+                <span>Date</span>
+                <strong>{{ e.date | date:'dd MMM yyyy' }}</strong>
+              </div>
+
+              <div class="info-box">
+                <span>Trip</span>
+                <strong>{{ e.tripRoute || 'No trip' }}</strong>
+              </div>
+
+              <div class="info-box">
+                <span>Notes</span>
+                <strong>{{ e.notes || '-' }}</strong>
+              </div>
+
+            </div>
+
+          </div>
+
+        </a>
+
+      }
+
+    }
+
+  </div>
+
 </div>
