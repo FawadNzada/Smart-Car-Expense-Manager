@@ -5,5 +5,6 @@ namespace WebApi.DTOs;
 public record CreateDebtDto(
     int ExpenseId,
     int DebtorId,
-    decimal Amount
+    decimal Amount,
+    int? GroupId = null
 );

@@ -14,5 +14,6 @@ public record DebtDto(
     string Creditor,
     decimal Amount,
     bool IsPaid,
-    DateTime? PaidAt
+    DateTime? PaidAt,
+    int? GroupId = null
 );

@@ -1,5 +1,6 @@
 import { Component, inject, OnInit } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { ProfileService } from '../../services/profile.service';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { Router, RouterLink } from '@angular/router';
@@ -40,7 +41,43 @@ export class DebtsComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly http = inject(HttpClient);
   private readonly keycloak = inject(Keycloak);
-  private currentUserName = '';
+  private readonly profileService = inject(ProfileService);
+  private currentUserId: number | null = null;
+  groups: { id: number; name: string }[] = [];
+  selectedGroupId: number | null = null;
+  groupsLoading = false;
+  groupsError = '';
+  private groupDebts: Debt[] = [];
+  private groupLoading = false;
+  private groupError = false;
+  private requestVersion = 0;
+
+  private get displayedDebts(): Debt[] {
+    return this.selectedGroupId === null ? this.service.debts : this.groupDebts;
+  }
+
+  async loadGroups(): Promise<void> {
+    this.groupsLoading = true;
+    this.groupsError = '';
+    try {
+      this.groups = await firstValueFrom(this.http.get<{ id: number; name: string }[]>(
+        'http://localhost:5123/Group'
+      ));
+    } catch (error) {
+      this.groupsError = 'Could not load groups.';
+      console.error(error);
+    } finally {
+      this.groupsLoading = false;
+    }
+  }
+
+  async selectGroup(value: string): Promise<void> {
+    if (this.actionBusyId !== null) return;
+    this.selectedGroupId = value === '' ? null : Number(value);
+    this.activeFilter = 'All';
+    await this.refreshDebts();
+  }
+
 
   activeFilter: 'All' | 'Open' | 'Paid' = 'All';
   actionBusyId: number | null = null;
@@ -52,18 +89,10 @@ export class DebtsComponent implements OnInit {
   optimizationError = '';
 
   ngOnInit(): void {
-    // UI visibility only. The backend still enforces the creditor's user ID.
-    this.currentUserName = this.nameFromToken();
-
-    if (!this.currentUserName && this.keycloak.authenticated) {
-      void this.keycloak.loadUserProfile().then(profile => {
-        this.currentUserName = this.normalizeName(
-          `${profile.firstName ?? ''} ${profile.lastName ?? ''}`
-        );
-      }).catch(() => {
-        // If identity cannot be verified, do not show payment controls.
-      });
-    }
+    void this.profileService.getProfile().then(profile => {
+      this.currentUserId = profile.id;
+    }).catch(error => console.error('Could not load profile:', error));
+    void this.loadGroups();
 
     // DebtService loads once on creation. Refresh when returning to this page.
     if (!this.service.isLoading) {
@@ -74,15 +103,17 @@ export class DebtsComponent implements OnInit {
   }
 
   get isLoading(): boolean {
-    return this.service.isLoading;
+    return this.selectedGroupId === null ? this.service.isLoading : this.groupLoading;
   }
 
   get hasLoadError(): boolean {
-    return this.service.errorMessage === 'Could not load debts from the backend.';
+    return this.selectedGroupId === null
+      ? this.service.errorMessage === 'Could not load debts from the backend.'
+      : this.groupError;
   }
 
   get filteredDebts(): Debt[] {
-    const allDebts = [...this.service.debts]
+    const allDebts = [...this.displayedDebts]
       .sort((a, b) => b.id - a.id);
 
     return this.activeFilter === 'All'
@@ -91,23 +122,23 @@ export class DebtsComponent implements OnInit {
   }
 
   get openAmount(): number {
-    return this.service.debts
+    return this.displayedDebts
       .filter(debt => debt.status === 'Open')
       .reduce((total, debt) => total + debt.amount, 0);
   }
 
   get paidAmount(): number {
-    return this.service.debts
+    return this.displayedDebts
       .filter(debt => debt.status === 'Paid')
       .reduce((total, debt) => total + debt.amount, 0);
   }
 
   get openCount(): number {
-    return this.service.debts.filter(debt => debt.status === 'Open').length;
+    return this.displayedDebts.filter(debt => debt.status === 'Open').length;
   }
 
   get paidCount(): number {
-    return this.service.debts.filter(debt => debt.status === 'Paid').length;
+    return this.displayedDebts.filter(debt => debt.status === 'Paid').length;
   }
 
   setFilter(filter: string): void {
@@ -128,21 +159,32 @@ export class DebtsComponent implements OnInit {
   }
 
   openDebt(id: number): void {
-    void this.router.navigate(['/debts', id]);
+    if (this.selectedGroupId === null) void this.router.navigate(['/debts', id]);
   }
 
   async refreshDebts(): Promise<void> {
-    if (this.service.isLoading) {
+    const version = ++this.requestVersion;
+    const groupId = this.selectedGroupId;
+    this.actionError = '';
+    this.groupDebts = [];
+    this.groupError = false;
+    this.groupLoading = false;
+    if (groupId === null) {
+      if (!this.service.isLoading) {
+        try { await this.service.loadDebts(); }
+        catch (error) { console.error(error); }
+      }
       return;
     }
-
-    this.actionError = '';
-
+    this.groupLoading = true;
     try {
-      await this.service.loadDebts();
+      const debts = await this.service.getGroupDebts(groupId);
+      if (version === this.requestVersion) this.groupDebts = debts;
     } catch (error) {
-      console.error('Could not refresh debts:', error);
-      // The service already exposes its loading error for the view.
+      if (version === this.requestVersion) this.groupError = true;
+      console.error(error);
+    } finally {
+      if (version === this.requestVersion) this.groupLoading = false;
     }
   }
 
@@ -168,30 +210,10 @@ export class DebtsComponent implements OnInit {
     }
   }
 
-  // The backend verifies creditor identity by ID. Display names are used
-  // here only to avoid showing unavailable actions in this existing UI.
+  // Stable database IDs, not display names, determine UI permissions.
   canManageDebt(debt: Debt): boolean {
     return this.keycloak.authenticated === true &&
-      this.currentUserName.length > 0 &&
-      this.currentUserName === this.normalizeName(debt.toPerson);
-  }
-
-  private nameFromToken(): string {
-    const claims = this.keycloak.tokenParsed;
-    if (!claims) return '';
-
-    const first = typeof claims['given_name'] === 'string'
-      ? claims['given_name'] : '';
-    const last = typeof claims['family_name'] === 'string'
-      ? claims['family_name'] : '';
-    const fullName = `${first} ${last}`.trim();
-    const name = typeof claims['name'] === 'string' ? claims['name'] : '';
-
-    return this.normalizeName(fullName || name);
-  }
-
-  private normalizeName(value: string): string {
-    return value.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+      this.currentUserId !== null && debt.creditorId === this.currentUserId;
   }
 
   async markAsPaid(debt: Debt): Promise<void> {
@@ -218,6 +240,7 @@ export class DebtsComponent implements OnInit {
 
     try {
       await this.service.setDebtPaymentStatusInBackend(debt, isPaid);
+      if (this.selectedGroupId !== null) await this.refreshDebts();
       if (this.optimizationMode === 'mine') {
         await this.loadOptimization('mine');
       }
@@ -237,3 +260,4 @@ export class DebtsComponent implements OnInit {
     }
   }
 }
+

@@ -11,25 +11,57 @@
     <div class="create-form-card">
 
       <div class="form-group">
+        <label for="debt-group">Group (optional)</label>
+        <select id="debt-group"
+                [(ngModel)]="selectedGroupId"
+                (ngModelChange)="groupChanged()"
+                [disabled]="isLoading || isSaving">
+
+          <option [ngValue]="null">Personal debt</option>
+
+          @for (group of groups; track group.id) {
+            <option [ngValue]="group.id">
+              {{ group.name }}
+            </option>
+          }
+
+        </select>
+      </div>
+
+      @if (membersLoading) {
+        <p>Loading group members...</p>
+      }
+
+      <div class="form-group">
         <label>Related Expense</label>
-        <select [(ngModel)]="selectedExpenseId" [disabled]="isLoading || isSaving">
+
+        <select [(ngModel)]="selectedExpenseId"
+                [disabled]="isLoading || isSaving">
+
           <option [ngValue]="0">Select an expense</option>
-          @for (e of expenses; track e.id) {
+
+          @for (e of availableExpenses; track e.id) {
             <option [ngValue]="e.id">
               #{{ e.id }} – {{ e.category }} – {{ e.vehicleName }} – {{ money(e.amount) }}
             </option>
           }
+
         </select>
       </div>
 
       <div class="form-row">
         <div class="form-group">
           <label>From (Who owes?)</label>
-          <select [(ngModel)]="selectedDebtorId" [disabled]="isLoading || isSaving">
+
+          <select [(ngModel)]="selectedDebtorId"
+                  [disabled]="isLoading || isSaving || membersLoading || membersError">
+
             <option [ngValue]="0">Select a registered user</option>
-            @for (user of debtors; track user.id) {
+
+            @for (user of availableDebtors; track user.id) {
               <option [ngValue]="user.id">{{ user.name }}</option>
             }
+
           </select>
         </div>
 
@@ -42,35 +74,48 @@
       <div class="form-row">
         <div class="form-group">
           <label>Amount</label>
-          <input type="number" min="0.01" step="0.01"
-                 [(ngModel)]="amount" [disabled]="isSaving">
+
+          <input type="number"
+                 min="0.01"
+                 step="0.01"
+                 [(ngModel)]="amount"
+                 [disabled]="isSaving">
         </div>
 
         <div class="form-group">
           <label>Expense Date</label>
-          <input type="date" [value]="selectedExpense?.date || ''" readonly>
+          <input type="date"
+                 [value]="selectedExpense?.date || ''"
+                 readonly>
         </div>
       </div>
 
       <div class="form-group">
         <label>Expense Category</label>
-        <input type="text" [value]="selectedExpense?.category || 'Select an expense'" readonly>
+
+        <input type="text"
+               [value]="selectedExpense?.category || 'Select an expense'"
+               readonly>
       </div>
 
       @if (isLoading) {
-        <div class="form-error">Loading users and expenses...</div>
+        <div class="form-error">
+          Loading users and expenses...
+        </div>
       } @else {
-        @if (debtors.length === 0 && !errorMessage) {
+
+        @if (availableDebtors.length === 0 && !errorMessage && !membersLoading) {
           <div class="form-error">
-            No other registered users found. A second Keycloak user is required
-            before you can create a debt.
+            No eligible debtors found for this selection.
           </div>
         }
-        @if (expenses.length === 0 && !errorMessage) {
+
+        @if (availableExpenses.length === 0 && !errorMessage) {
           <div class="form-error">
-            No saved expenses found. Create an expense first.
+            No eligible expenses paid by you found for this selection.
           </div>
         }
+
       }
 
       @if (errorMessage) {
@@ -79,26 +124,36 @@
 
       <div class="form-actions">
         <a routerLink="/debts" class="cancel-btn">Cancel</a>
-        <button type="button" class="create-btn"
-                [disabled]="!canSave" (click)="saveDebt()">
+
+        <button type="button"
+                class="create-btn"
+                [disabled]="!canSave"
+                (click)="saveDebt()">
+
           {{ isSaving ? 'Saving...' : 'Add Debt' }}
+
         </button>
       </div>
     </div>
 
     <div class="debt-preview-card">
+
       <span class="preview-label">LIVE PREVIEW</span>
 
       <div class="preview-people">
+
         <div>
           <span>FROM</span>
           <strong>{{ selectedDebtor?.name || 'Select debtor' }}</strong>
         </div>
+
         <div class="preview-arrow">→</div>
+
         <div>
           <span>TO</span>
           <strong>{{ creditorName }}</strong>
         </div>
+
       </div>
 
       <div class="preview-amount">
@@ -107,19 +162,29 @@
       </div>
 
       <div class="preview-info">
+
+        <div>
+          <span>Group</span>
+          <strong>{{ selectedGroup?.name || 'Personal debt' }}</strong>
+        </div>
+
         <div>
           <span>Related Expense</span>
           <strong>{{ selectedExpense ? '#' + selectedExpense.id : 'None selected' }}</strong>
         </div>
+
         <div>
           <span>Status</span>
           <strong class="open-status">Open</strong>
         </div>
+
         <div>
           <span>Description</span>
           <strong>{{ selectedExpense?.category || 'Shared expense' }}</strong>
         </div>
+
       </div>
+
     </div>
   </div>
 </div>

@@ -20,6 +20,7 @@ export interface Debt {
   debtorId?: number;
   creditorId?: number;
   paidAt?: string | null;
+  groupId?: number | null;
 }
 
 // =========================================
@@ -37,12 +38,14 @@ interface DebtApiDto {
   amount: number;
   isPaid: boolean;
   paidAt: string | null;
+  groupId?: number | null;
 }
 
 export interface CreateDebtInput {
   expenseId: number;
   debtorId: number;
   amount: number;
+  groupId?: number | null;
 }
 
 // =========================================
@@ -99,6 +102,7 @@ export class DebtService {
       debtorId: dto.debtorId,
       creditorId: dto.creditorId,
 
+      groupId: dto.groupId ?? null,
       paidAt: dto.paidAt
     };
   }
@@ -106,6 +110,16 @@ export class DebtService {
   // =========================================
   // GET /Debt
   // =========================================
+
+  // Group results are kept separate from the personal debt cache.
+  async getGroupDebts(groupId: number): Promise<Debt[]> {
+    const data = await firstValueFrom(
+      this.http.get<DebtApiDto[]>(this.apiUrl, {
+        params: { groupId: String(groupId) }
+      })
+    );
+    return data.map(dto => this.toDebt(dto));
+  }
 
   async loadDebts(): Promise<void> {
 

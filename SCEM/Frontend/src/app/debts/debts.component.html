@@ -1,22 +1,36 @@
 <div class="debts-page">
-
   <div class="debts-header">
     <div>
       <span class="eyebrow">DEBT MANAGEMENT</span>
       <h1>Debts</h1>
       <p>Track shared costs and outstanding payments.</p>
     </div>
-
-    <a routerLink="/createdebt" class="new-debt-btn">
-      + New Debt
-    </a>
+    <a routerLink="/createdebt" class="new-debt-btn">+ New Debt</a>
   </div>
 
-
-  <!-- SUMMARY -->
+  <div class="group-scope">
+    <label for="debt-group">View debts</label>
+    <select id="debt-group" [value]="selectedGroupId ?? ''"
+      [disabled]="groupsLoading || actionBusyId !== null"
+      (change)="selectGroup($any($event.target).value)">
+      <option value="">My Debts</option>
+      @for (group of groups; track group.id) {
+        <option [value]="group.id">{{ group.name }}</option>
+      }
+    </select>
+    @if (groupsLoading) {
+      <p>Loading groups...</p>
+    }
+    @if (groupsError) {
+      <p role="alert">{{ groupsError }}</p>
+      <button type="button" class="debt-filter-btn" (click)="loadGroups()">Try Again</button>
+    }
+    @if (selectedGroupId !== null) {
+      <p>All debts assigned to this group.</p>
+    }
+  </div>
 
   <div class="summary-grid">
-
     <div class="summary-card">
       <span>Open Amount</span>
       <strong>{{ isLoading || hasLoadError ? '—' : money(openAmount) }}</strong>
@@ -36,126 +50,72 @@
       <span>Paid Debts</span>
       <strong>{{ isLoading || hasLoadError ? '—' : paidCount }}</strong>
     </div>
-
   </div>
 
-
-  <!-- FILTER -->
-
   <div class="debt-filter-bar">
-
     @for (f of ['All', 'Open', 'Paid']; track f) {
-
-      <button
-        type="button"
-        class="debt-filter-btn"
+      <button type="button" class="debt-filter-btn"
         [class.debt-filter-active]="activeFilter === f"
         (click)="setFilter(f)">
         {{ f }}
       </button>
-
     }
-
   </div>
 
-
-  <!-- API STATUS / ACTION ERRORS -->
-
   @if (actionError) {
-    <div class="empty-state" role="alert">
-      <p>{{ actionError }}</p>
-    </div>
+    <p role="alert">{{ actionError }}</p>
   }
-
-  <!-- DEBTS -->
 
   <div class="debts-list">
 
     @if (isLoading) {
-
       <div class="empty-state">
         <div class="empty-icon">€</div>
         <h3>Loading debts...</h3>
-        <p>Reading your saved debts from the database.</p>
       </div>
-
     } @else if (hasLoadError) {
-
       <div class="empty-state" role="alert">
-        <div class="empty-icon">!</div>
         <h3>Unable to load debts</h3>
-        <p>Check your backend connection and login.</p>
+        <p>Check your backend connection and group access.</p>
         <button type="button" class="debt-filter-btn" (click)="refreshDebts()">
           Try Again
         </button>
       </div>
-
     } @else if (!filteredDebts.length) {
-
       <div class="empty-state">
-
         <div class="empty-icon">€</div>
-
         <h3>No debts found</h3>
-
-        <p>
-          No saved debts match the selected filter.
-        </p>
-
+        <p>No saved debts match the selected filter.</p>
       </div>
-
-    }
-    @else {
+    } @else {
 
       @for (d of filteredDebts; track d.id) {
 
-        <div
-          class="debt-card"
-          role="button"
-          tabindex="0"
-          (click)="openDebt(d.id)"
-          (keydown.enter)="openDebt(d.id)"
-          (keydown.space)="$event.preventDefault(); openDebt(d.id)">
+        <div class="debt-card" [class.group-readonly]="selectedGroupId !== null">
 
           <div [class]="'debt-icon ' + statusClass(d.status)">
             {{ d.status === 'Paid' ? '✓' : '€' }}
           </div>
 
-
           <div class="debt-main">
 
             <div class="debt-title-row">
-
               <div>
-
                 <h2>
                   {{ d.fromPerson }}
                   <span>owes</span>
                   {{ d.toPerson }}
                 </h2>
-
-                <p class="debt-description">
-                  {{ d.description }}
-                </p>
-
+                <p class="debt-description">{{ d.description }}</p>
               </div>
-
 
               <div class="amount-area">
-
-                <strong>
-                  {{ money(d.amount) }}
-                </strong>
-
-                <span
-                  [class]="'status-badge ' + statusClass(d.status)">
+                <strong>{{ money(d.amount) }}</strong>
+                <span [class]="'status-badge ' + statusClass(d.status)">
                   {{ d.status }}
                 </span>
-
               </div>
-
             </div>
-
 
             <div class="debt-info-grid">
 
@@ -176,47 +136,44 @@
 
               <div class="info-box">
                 <span>Related Expense</span>
-                <strong>
-                  {{ d.expenseDescription || 'No expense' }}
-                </strong>
+                <strong>{{ d.expenseDescription || 'No expense' }}</strong>
               </div>
 
             </div>
 
+            <div class="debt-actions">
 
-            @if (canManageDebt(d)) {
-              <div
-                class="debt-actions"
-                (click)="$event.stopPropagation()">
+              @if (selectedGroupId === null) {
+                <button type="button"
+                  class="debt-filter-btn"
+                  (click)="openDebt(d.id)">
+                  Details
+                </button>
+              }
+
+              @if (canManageDebt(d)) {
 
                 @if (d.status === 'Open') {
-
-                  <button
-                    type="button"
+                  <button type="button"
                     class="paid-btn"
                     [disabled]="actionBusyId !== null || isLoading"
                     (click)="markAsPaid(d)">
                     {{ actionBusyId === d.id ? 'Saving...' : 'Mark as Paid' }}
                   </button>
-
-                }
-                @else {
-
-                  <button
-                    type="button"
+                } @else {
+                  <button type="button"
                     class="reopen-btn"
                     [disabled]="actionBusyId !== null || isLoading"
                     (click)="reopenDebt(d)">
                     {{ actionBusyId === d.id ? 'Saving...' : 'Reopen' }}
                   </button>
-
                 }
 
-              </div>
-            }
+              }
+
+            </div>
 
           </div>
-
         </div>
 
       }
@@ -225,96 +182,145 @@
 
   </div>
 
-
-
-  <!-- DEBT OPTIMIZATION: NON-BINDING PREVIEW -->
   <section aria-label="Debt optimization">
 
     <div class="debts-header">
       <div>
         <span class="eyebrow">PAYMENT OPTIMIZATION</span>
         <h2>Optimized Payments</h2>
-        <p>Suggested transfers only. No payments are made and no saved debts are changed.</p>
+        <p>
+          Suggested transfers only. No payments are made and no saved debts are changed.
+        </p>
       </div>
     </div>
 
     <div class="debt-filter-bar">
-      <button type="button" class="debt-filter-btn"
+
+      <button type="button"
+        class="debt-filter-btn"
         [class.debt-filter-active]="optimizationMode === 'mine'"
         [disabled]="optimizationLoading"
-        (click)="loadOptimization('mine')">My Open Debts</button>
+        (click)="loadOptimization('mine')">
+        My Open Debts
+      </button>
 
-      <button type="button" class="debt-filter-btn"
+      <button type="button"
+        class="debt-filter-btn"
         [class.debt-filter-active]="optimizationMode === 'demo'"
         [disabled]="optimizationLoading"
-        (click)="loadOptimization('demo')">Demo Example</button>
+        (click)="loadOptimization('demo')">
+        Demo Example
+      </button>
+
     </div>
 
     @if (optimizationMode === 'mine') {
-      <p>Only debts involving your account are included. This is not yet a complete group-wide settlement.</p>
+      <p>
+        Only debts involving your account are included.
+        This is not yet a complete group-wide settlement.
+      </p>
     } @else {
-      <p><strong>Demo data:</strong> the following amounts are fictional and are not saved in SQLite.</p>
+      <p>
+        <strong>Demo data:</strong>
+        the following amounts are fictional and are not saved in SQLite.
+      </p>
     }
 
     @if (optimizationLoading) {
+
       <div class="empty-state">
         <h3>Calculating optimized payments...</h3>
       </div>
+
     } @else if (optimizationError) {
+
       <div class="empty-state" role="alert">
         <h3>Optimization unavailable</h3>
         <p>{{ optimizationError }}</p>
-        <button type="button" class="debt-filter-btn"
-          (click)="loadOptimization()">Try Again</button>
+        <button type="button"
+          class="debt-filter-btn"
+          (click)="loadOptimization()">
+          Try Again
+        </button>
       </div>
+
     } @else {
+
       @if (optimization; as result) {
-      <div class="summary-grid">
-        <div class="summary-card">
-          <span>Original Transfers</span>
-          <strong>{{ result.originalTransfers }}</strong>
-        </div>
-        <div class="summary-card">
-          <span>Optimized Transfers</span>
-          <strong>{{ result.optimizedTransfers }}</strong>
-        </div>
-        <div class="summary-card">
-          <span>Transfers Saved</span>
-          <strong>{{ result.transfersSaved }}</strong>
-        </div>
-      </div>
 
-      <p>Method: {{ result.algorithm }}</p>
+        <div class="summary-grid">
 
-      <div class="debts-list">
-        @if (result.optimizedPayments.length === 0) {
-          <div class="empty-state">
-            <div class="empty-icon">€</div>
-            <h3>No payments to optimize</h3>
-            <p>There are currently no outstanding net amounts in this selection.</p>
+          <div class="summary-card">
+            <span>Original Transfers</span>
+            <strong>{{ result.originalTransfers }}</strong>
           </div>
-        } @else {
-          @for (payment of result.optimizedPayments; track $index) {
-            <div class="debt-card">
-              <div class="debt-icon open">€</div>
-              <div class="debt-main">
-                <div class="debt-title-row">
-                  <div>
-                    <h2>{{ payment.from }} <span>pays</span> {{ payment.to }}</h2>
-                    <p class="debt-description">Suggested transfer</p>
-                  </div>
-                  <div class="amount-area">
-                    <strong>{{ money(payment.amount) }}</strong>
-                    <span class="status-badge open">Preview</span>
-                  </div>
-                </div>
-              </div>
+
+          <div class="summary-card">
+            <span>Optimized Transfers</span>
+            <strong>{{ result.optimizedTransfers }}</strong>
+          </div>
+
+          <div class="summary-card">
+            <span>Transfers Saved</span>
+            <strong>{{ result.transfersSaved }}</strong>
+          </div>
+
+        </div>
+
+        <p>Method: {{ result.algorithm }}</p>
+
+        <div class="debts-list">
+
+          @if (result.optimizedPayments.length === 0) {
+
+            <div class="empty-state">
+              <div class="empty-icon">€</div>
+              <h3>No payments to optimize</h3>
+              <p>There are currently no outstanding net amounts in this selection.</p>
             </div>
+
+          } @else {
+
+            @for (payment of result.optimizedPayments; track $index) {
+
+              <div class="debt-card">
+
+                <div class="debt-icon open">€</div>
+
+                <div class="debt-main">
+
+                  <div class="debt-title-row">
+
+                    <div>
+                      <h2>
+                        {{ payment.from }}
+                        <span>pays</span>
+                        {{ payment.to }}
+                      </h2>
+                      <p class="debt-description">Suggested transfer</p>
+                    </div>
+
+                    <div class="amount-area">
+                      <strong>{{ money(payment.amount) }}</strong>
+                      <span class="status-badge open">Preview</span>
+                    </div>
+
+                  </div>
+
+                </div>
+
+              </div>
+
+            }
+
           }
-        }
-      </div>
+
+        </div>
+
       }
+
     }
+
   </section>
 
 </div>

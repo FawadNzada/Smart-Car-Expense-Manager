@@ -875,3 +875,32 @@
   }
 
 }
+/* GROUP SCOPE */
+.group-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  margin-bottom: 20px;
+  border: 1px solid rgba(255,255,255,.07);
+  border-radius: 13px;
+  background: #101315;
+  color: #e4e4e4;
+  font-size: 13px;
+}
+.group-scope label { font-weight: 700; }
+.group-scope select {
+  min-width: 180px;
+  max-width: 100%;
+  padding: 9px 12px;
+  border: 1px solid rgba(223,169,54,.35);
+  border-radius: 8px;
+  color: #efb93f;
+  background: #111416;
+  font: inherit;
+  color-scheme: dark;
+}
+.group-scope select:focus-visible { outline: 2px solid #efb93f; }
+.group-scope p { margin: 0; color: #a4a9ab; }
+.group-readonly { cursor: default; }

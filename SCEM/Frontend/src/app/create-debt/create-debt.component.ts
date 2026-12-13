@@ -3,11 +3,19 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { ProfileService } from '../../services/profile.service';
 import { DebtService } from '../../services/debt.service';
 
 interface DebtUserOption {
   id: number;
   name: string;
+}
+
+interface GroupOption {
+  id: number;
+  name: string;
+  ownerId: number;
+  vehicleLicensePlates: string[];
 }
 
 interface ExpenseOption {
@@ -16,6 +24,7 @@ interface ExpenseOption {
   amount: number;
   date: string;
   paidBy: string;
+  paidById: number;
   vehicleName: string;
   licensePlate: string;
 }
@@ -31,6 +40,14 @@ export class CreateDebtComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly debtService = inject(DebtService);
   private readonly router = inject(Router);
+  private readonly profileService = inject(ProfileService);
+  private currentUserId: number | null = null;
+  private memberIds = new Set<number>();
+  private memberRequest = 0;
+  groups: GroupOption[] = [];
+  selectedGroupId: number | null = null;
+  membersLoading = false;
+  membersError = false;
 
   private readonly apiUrl = 'http://localhost:5123';
 
@@ -51,13 +68,15 @@ export class CreateDebtComponent implements OnInit {
 
     // Separate reads: an empty user list does not prevent
     // expenses from being shown in the form.
-    const [usersResult, expensesResult] = await Promise.allSettled([
+    const [usersResult, expensesResult, groupsResult, profileResult] = await Promise.allSettled([
       firstValueFrom(
         this.http.get<DebtUserOption[]>(`${this.apiUrl}/Debt/users`)
       ),
       firstValueFrom(
         this.http.get<ExpenseOption[]>(`${this.apiUrl}/Expense`)
-      )
+      ),
+      firstValueFrom(this.http.get<GroupOption[]>(`${this.apiUrl}/Group`)),
+      this.profileService.getProfile()
     ]);
 
     const errors: string[] = [];
@@ -76,16 +95,69 @@ export class CreateDebtComponent implements OnInit {
       console.error('Loading expenses failed:', expensesResult.reason);
     }
 
+    if (groupsResult.status === 'fulfilled') {
+      this.groups = groupsResult.value;
+    } else {
+      errors.push('Could not load groups.');
+    }
+    if (profileResult.status === 'fulfilled') {
+      this.currentUserId = profileResult.value.id;
+    } else {
+      errors.push('Could not load your profile.');
+    }
     this.errorMessage = errors.join(' ');
     this.isLoading = false;
   }
 
+  get selectedGroup(): GroupOption | undefined {
+    return this.groups.find(g => g.id === this.selectedGroupId);
+  }
+
+  get availableExpenses(): ExpenseOption[] {
+    const group = this.selectedGroup;
+    if (this.currentUserId === null) return [];
+    return this.expenses.filter(e => e.paidById === this.currentUserId &&
+      (this.selectedGroupId === null || !!group?.vehicleLicensePlates?.some(
+        plate => plate.trim().toUpperCase() === e.licensePlate.trim().toUpperCase())));
+  }
+
+  get availableDebtors(): DebtUserOption[] {
+    return this.debtors.filter(u => u.id !== this.currentUserId &&
+      (this.selectedGroupId === null || this.memberIds.has(u.id)));
+  }
+
+  async groupChanged(): Promise<void> {
+    const request = ++this.memberRequest;
+    this.selectedExpenseId = 0;
+    this.selectedDebtorId = 0;
+    this.errorMessage = '';
+    this.memberIds.clear();
+    this.membersError = false;
+    this.membersLoading = false;
+    const group = this.selectedGroup;
+    if (this.selectedGroupId === null) return;
+    if (!group) { this.membersError = true; return; }
+    this.membersLoading = true;
+    try {
+      const members = await firstValueFrom(this.http.get<{ userId: number }[]>(
+        `${this.apiUrl}/Group/${group.id}/members`));
+      if (request !== this.memberRequest) return;
+      this.memberIds = new Set([group.ownerId, ...members.map(m => m.userId)]);
+    } catch (error) {
+      if (request !== this.memberRequest) return;
+      this.membersError = true;
+      this.errorMessage = 'Could not load group members. Select the group again.';
+    } finally {
+      if (request === this.memberRequest) this.membersLoading = false;
+    }
+  }
+
   get selectedExpense(): ExpenseOption | undefined {
-    return this.expenses.find(e => e.id === Number(this.selectedExpenseId));
+    return this.availableExpenses.find(e => e.id === Number(this.selectedExpenseId));
   }
 
   get selectedDebtor(): DebtUserOption | undefined {
-    return this.debtors.find(u => u.id === Number(this.selectedDebtorId));
+    return this.availableDebtors.find(u => u.id === Number(this.selectedDebtorId));
   }
 
   get creditorName(): string {
@@ -94,15 +166,15 @@ export class CreateDebtComponent implements OnInit {
 
   get canSave(): boolean {
     return !this.isLoading &&
-      !this.isSaving &&
+      !this.isSaving && !this.membersLoading && !this.membersError &&
       !!this.selectedExpense &&
       !!this.selectedDebtor &&
       Number.isFinite(this.amount) &&
-      this.amount > 0;
+      this.amount > 0 && this.amount <= (this.selectedExpense?.amount ?? 0);
   }
 
   async saveDebt(): Promise<void> {
-    if (this.isSaving) return;
+    if (!this.canSave) return;
 
     this.errorMessage = '';
     const expense = this.selectedExpense;
@@ -131,12 +203,13 @@ export class CreateDebtComponent implements OnInit {
     this.isSaving = true;
 
     try {
-      // POST /Debt only accepts ExpenseId, DebtorId and Amount.
+      // GroupId is optional; the backend validates membership and vehicle.
       // The creditor comes from the authenticated expense owner.
       await this.debtService.createDebtInBackend({
         expenseId: expense.id,
         debtorId: debtor.id,
-        amount: this.amount
+        amount: this.amount,
+        groupId: this.selectedGroupId
       });
 
       await this.router.navigate(['/debts']);

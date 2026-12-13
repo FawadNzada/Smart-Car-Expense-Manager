@@ -31,5 +31,10 @@ public static class ExpenseShareMapping
             .WithMany()
             .HasForeignKey(es => es.UserId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        entity.HasOne(es => es.Group)
+            .WithMany()
+            .HasForeignKey(es => es.GroupId)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }

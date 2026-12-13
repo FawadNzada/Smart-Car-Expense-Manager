@@ -79,7 +79,8 @@ public class DebtController : ControllerBase
             creditorName,
             share.Amount,
             share.IsPaid,
-            share.PaidAt
+            share.PaidAt,
+            share.GroupId
         );
     }
 
@@ -88,14 +89,27 @@ public class DebtController : ControllerBase
     // EIGENE SCHULDEN ANZEIGEN
     // =========================================
 
+    private IQueryable<Group> MemberGroups(int userId)
+    {
+        return _db.Set<Group>().AsNoTracking().Where(g =>
+            g.OwnerId == userId || g.UserGroups.Any(m => m.UserId == userId));
+    }
+
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<DebtDto>>> GetAll()
+    public async Task<ActionResult<IEnumerable<DebtDto>>> GetAll(
+        [FromQuery] int? groupId = null)
     {
         var userId = await GetCurrentUserIdAsync();
 
         if (userId == null)
         {
-            return Ok(new List<DebtDto>());
+            return Unauthorized();
+        }
+
+        if (groupId.HasValue && !await MemberGroups(userId.Value)
+            .AnyAsync(g => g.Id == groupId.Value))
+        {
+            return NotFound();
         }
 
         var shares = await _db.Set<ExpenseShare>()
@@ -104,8 +118,10 @@ public class DebtController : ControllerBase
             .Include(share => share.Expense)
                 .ThenInclude(expense => expense!.PaidBy)
             .Where(share =>
-                share.UserId == userId.Value ||
-                share.Expense!.PaidById == userId.Value
+                groupId.HasValue
+                    ? share.GroupId == groupId.Value
+                    : (share.UserId == userId.Value ||
+                       share.Expense!.PaidById == userId.Value)
             )
             .OrderByDescending(share => share.Id)
             .ToListAsync();
@@ -127,6 +143,7 @@ public class DebtController : ControllerBase
             return NotFound();
         }
 
+        var memberGroups = MemberGroups(userId.Value);
         var share = await _db.Set<ExpenseShare>()
             .AsNoTracking()
             .Include(s => s.User)
@@ -136,7 +153,9 @@ public class DebtController : ControllerBase
                 s.Id == id &&
                 (
                     s.UserId == userId.Value ||
-                    s.Expense!.PaidById == userId.Value
+                    s.Expense!.PaidById == userId.Value ||
+                    (s.GroupId.HasValue && memberGroups
+                        .Any(g => g.Id == s.GroupId.Value))
                 )
             );
 
@@ -200,6 +219,21 @@ public class DebtController : ControllerBase
             return BadRequest("Debtor not found.");
         }
 
+        if (input.GroupId.HasValue)
+        {
+            var groupId = input.GroupId.Value;
+            var allowed = await MemberGroups(userId.Value).AnyAsync(g =>
+                g.Id == groupId &&
+                (g.OwnerId == input.DebtorId ||
+                 g.UserGroups.Any(m => m.UserId == input.DebtorId)) &&
+                g.Vehicles.Any(v => v.Id == expense.VehicleId));
+
+            if (!allowed)
+            {
+                return Forbid();
+            }
+        }
+
         var existingShares = await _db.Set<ExpenseShare>()
             .Where(s => s.ExpenseId == input.ExpenseId)
             .ToListAsync();
@@ -224,6 +258,7 @@ public class DebtController : ControllerBase
         {
             ExpenseId = input.ExpenseId,
             UserId = input.DebtorId,
+            GroupId = input.GroupId,
             Amount = input.Amount,
             IsPaid = false,
             PaidAt = null
@@ -335,3 +370,4 @@ public class DebtController : ControllerBase
         return NoContent();
     }
 }
+
