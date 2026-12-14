@@ -75,15 +75,22 @@ export class DebtsComponent implements OnInit {
     if (this.actionBusyId !== null) return;
     this.selectedGroupId = value === '' ? null : Number(value);
     this.activeFilter = 'All';
-    await this.refreshDebts();
+    await Promise.all([
+      this.refreshDebts(),
+      this.loadOptimization(this.selectedGroupId === null ? 'mine' : 'group')
+    ]);
   }
 
+  get selectedGroupName(): string {
+    return this.groups.find(group => group.id === this.selectedGroupId)?.name ?? '';
+  }
 
   activeFilter: 'All' | 'Open' | 'Paid' = 'All';
   actionBusyId: number | null = null;
   actionError = '';
 
-  optimizationMode: 'mine' | 'demo' = 'mine';
+  optimizationMode: 'mine' | 'group' | 'demo' = 'mine';
+  private optimizationRequestVersion = 0;
   optimization: OptimizationResult | null = null;
   optimizationLoading = false;
   optimizationError = '';
@@ -188,25 +195,38 @@ export class DebtsComponent implements OnInit {
     }
   }
 
-  // Only a preview: GET does not change saved debts or transfer money.
-  async loadOptimization(mode: 'mine' | 'demo' = this.optimizationMode): Promise<void> {
+  // Read-only payment suggestions for the selected scope.
+  async loadOptimization(mode: 'mine' | 'group' | 'demo' = this.optimizationMode): Promise<void> {
+    const groupId = this.selectedGroupId;
+    if (mode === 'group' && groupId === null) mode = 'mine';
+
+    const version = ++this.optimizationRequestVersion;
     this.optimizationMode = mode;
     this.optimizationLoading = true;
     this.optimizationError = '';
     this.optimization = null;
 
+    const path = mode === 'group' ? `group/${groupId}` : mode;
     try {
-      this.optimization = await firstValueFrom(
+      const result = await firstValueFrom(
         this.http.get<OptimizationResult>(
-          `http://localhost:5123/Debt/optimization/${mode}`
+          `http://localhost:5123/Debt/optimization/${path}`
         )
       );
+      if (version === this.optimizationRequestVersion) {
+        this.optimization = result;
+      }
     } catch (error) {
+      if (version !== this.optimizationRequestVersion) return;
       console.error('Debt optimization could not be loaded:', error);
-      this.optimizationError =
-        'Optimization unavailable. Check the backend and your login.';
+      if (error instanceof HttpErrorResponse && error.status === 404) {
+        this.optimizationError = 'The selected group is unavailable or access was denied.';
+      } else {
+        this.optimizationError =
+          'Optimization unavailable. Check the backend and your login.';
+      }
     } finally {
-      this.optimizationLoading = false;
+      if (version === this.optimizationRequestVersion) this.optimizationLoading = false;
     }
   }
 
@@ -241,8 +261,8 @@ export class DebtsComponent implements OnInit {
     try {
       await this.service.setDebtPaymentStatusInBackend(debt, isPaid);
       if (this.selectedGroupId !== null) await this.refreshDebts();
-      if (this.optimizationMode === 'mine') {
-        await this.loadOptimization('mine');
+      if (this.optimizationMode !== 'demo') {
+        await this.loadOptimization();
       }
     } catch (error) {
       console.error('Could not update payment status:', error);
@@ -260,4 +280,3 @@ export class DebtsComponent implements OnInit {
     }
   }
 }
-

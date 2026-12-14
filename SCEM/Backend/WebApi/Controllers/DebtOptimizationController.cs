@@ -15,7 +15,7 @@ namespace WebApi.Controllers;
 
 /// <summary>
 /// Zeigt optimierte Zahlungsvorschlaege. Demo und Preview verwenden Testdaten;
-/// mine verwendet offene, fuer den angemeldeten Benutzer sichtbare Schulden.
+/// mine verwendet eigene offene Schulden; group verwendet offene Schulden einer Gruppe.
 /// Es werden keine Daten oder Zahlungsstaende veraendert.
 /// </summary>
 [Authorize(Policy = "NormalUser")]
@@ -111,7 +111,7 @@ public class DebtOptimizationController : ControllerBase
     // GET /Debt/optimization/mine
     // Liest NUR offene Schulden, an denen der aktuelle Benutzer beteiligt ist.
     // Keine automatische Umbuchung; der Vorschlag ist unverbindlich.
-    // Keine gruppenuebergreifende Gesamtabrechnung: Gruppenabgrenzung folgt separat.
+    // Persönliche Vorschau, keine vollständige Gruppenabrechnung.
     [HttpGet("mine")]
     public async Task<ActionResult<OptimizationResultDto>> Mine()
     {
@@ -147,6 +147,64 @@ public class DebtOptimizationController : ControllerBase
         if (shares.Count > 100)
             return BadRequest("A maximum of 100 open debts is supported.");
 
+        return Ok(OptimizeShares(shares));
+    }
+
+    // GET /Debt/optimization/group/{groupId}
+    // Nur aktuelle Gruppenmitglieder (einschließlich Eigentümer) dürfen
+    // die offenen, ausdrücklich dieser Gruppe zugeordneten Schulden verrechnen.
+    [HttpGet("group/{groupId:int}")]
+    public async Task<ActionResult<OptimizationResultDto>> GroupOptimization(int groupId)
+    {
+        var keycloakId = User.FindFirst("sub")?.Value
+            ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        if (string.IsNullOrWhiteSpace(keycloakId))
+            return Unauthorized();
+
+        var userId = await _db.Set<Core.Entities.User>()
+            .AsNoTracking()
+            .Where(u => u.Username == $"keycloak:{keycloakId}")
+            .Select(u => (int?)u.Id)
+            .FirstOrDefaultAsync();
+
+        if (!userId.HasValue)
+            return NotFound();
+
+        var isMember = await _db.Set<Core.Entities.Group>()
+            .AsNoTracking()
+            .AnyAsync(g => g.Id == groupId &&
+                (g.OwnerId == userId.Value ||
+                 g.UserGroups.Any(m => m.UserId == userId.Value)));
+
+        // Gleiche Antwort für nicht existierende und fremde Gruppen.
+        if (!isMember)
+            return NotFound();
+
+        var shares = await _db.Set<ExpenseShare>()
+            .AsNoTracking()
+            .Include(s => s.User)
+            .Include(s => s.Expense)
+                .ThenInclude(e => e!.PaidBy)
+            .Where(s => s.GroupId == groupId && !s.IsPaid)
+            .OrderBy(s => s.Id)
+            .Take(101)
+            .ToListAsync();
+
+        if (shares.Count > 100)
+            return BadRequest("A maximum of 100 open debts is supported.");
+
+        // Keine unvollständige Gruppenabrechnung bei ungültigen Daten.
+        if (shares.Any(s => s.User == null || s.Expense?.PaidBy == null ||
+            s.UserId == s.Expense.PaidById || s.Amount <= 0m ||
+            decimal.Round(s.Amount, 2) != s.Amount))
+            return Conflict("The group contains invalid open debts.");
+
+        return Ok(OptimizeShares(shares));
+    }
+
+    private static OptimizationResultDto OptimizeShares(List<ExpenseShare> shares)
+    {
         var payments = new List<PaymentDto>();
 
         foreach (var share in shares)
@@ -169,7 +227,7 @@ public class DebtOptimizationController : ControllerBase
                 share.Amount));
         }
 
-        return Ok(Optimize(payments));
+        return Optimize(payments);
     }
 
     private static OptimizationResultDto Optimize(List<PaymentDto> payments)
@@ -203,6 +261,11 @@ public class DebtOptimizationController : ControllerBase
         {
             optimized = SettleGroup(balances);
             algorithm = "Greedy approximation (more than 12 people)";
+            if (optimized.Count > payments.Count)
+            {
+                optimized = new List<PaymentDto>(payments);
+                algorithm = "Original payments (greedy result would increase transfers)";
+            }
         }
 
         return new OptimizationResultDto(
@@ -339,3 +402,4 @@ public class DebtOptimizationController : ControllerBase
         return result;
     }
 }
+
