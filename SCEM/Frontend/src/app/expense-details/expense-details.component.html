@@ -34,6 +34,8 @@
 
     <div class="details-layout">
 
+      <!-- VEHICLE CARD -->
+
       <div class="vehicle-card">
 
         @if (vehicle) {
@@ -62,6 +64,8 @@
         </div>
 
       </div>
+
+      <!-- EXPENSE DETAILS -->
 
       <div class="details-card">
 
@@ -108,26 +112,43 @@
 
         </div>
 
+        <!-- EXPENSE ACTIONS -->
+
         <div class="expense-actions">
 
-          <a
-            [routerLink]="['/expenses/edit', expense.id]"
+          <button
+            type="button"
             class="edit-btn"
+            (click)="openSplit()"
+            [disabled]="splitLoading || splitSaving || isDeleting"
           >
-            Edit Expense
-          </a>
+            Split Expense
+          </button>
+
+          @if (!splitSaving) {
+
+            <a
+              [routerLink]="['/expenses/edit', expense.id]"
+              class="edit-btn"
+            >
+              Edit Expense
+            </a>
+
+          }
 
           <button
             type="button"
             class="delete-btn"
             (click)="deleteExpense()"
-            [disabled]="isDeleting"
+            [disabled]="isDeleting || splitSaving || splitLoading"
           >
+
             @if (isDeleting) {
               Deleting...
             } @else {
               Delete Expense
             }
+
           </button>
 
         </div>
@@ -135,6 +156,420 @@
       </div>
 
     </div>
+
+    <!-- SPLIT EXPENSE -->
+
+    @if (splitOpen) {
+
+      <section
+        class="details-card split-card"
+        aria-label="Split expense"
+      >
+
+        <div class="split-heading">
+
+          <div>
+
+            <span class="eyebrow">SHARED COSTS</span>
+
+            <h2>Split Expense</h2>
+
+          </div>
+
+          <button
+            type="button"
+            class="split-secondary"
+            (click)="closeSplit()"
+            [disabled]="splitSaving"
+          >
+            Close
+          </button>
+
+        </div>
+
+        <p>
+          Share this expense between selected group members.
+          The payer's own share does not create a debt.
+        </p>
+
+        @if (splitError) {
+
+          <p class="split-error" role="alert">
+            {{ splitError }}
+          </p>
+
+        }
+
+        @if (splitLoading) {
+
+          <p>Loading available groups...</p>
+
+        } @else if (splitResult; as result) {
+
+          <!-- SUCCESS RESULT -->
+
+          <h3 class="split-success">
+            Expense successfully split
+          </h3>
+
+          <p>
+            {{ result.createdDebts }} new debts have been created.
+          </p>
+
+          @for (allocation of result.allocations; track allocation.userId) {
+
+            <div class="split-member">
+
+              <div>
+
+                {{ memberName(allocation.userId) }}
+
+                @if (allocation.isPayer) {
+                  <span> — Own share</span>
+                } @else {
+                  <span> — New debt</span>
+                }
+
+              </div>
+
+              <strong>
+                {{ money(allocation.amount) }}
+              </strong>
+
+            </div>
+
+          }
+
+          <div class="split-total">
+
+            <span>Total expense</span>
+
+            <strong>
+              {{ money(result.totalAmount) }}
+            </strong>
+
+          </div>
+
+          <a routerLink="/debts" class="primary-btn">
+            View Debts
+          </a>
+
+        } @else if (splitOptions; as options) {
+
+          @if (options.hasExistingShares) {
+
+            <!-- ALREADY SPLIT -->
+
+            <h3>Existing Shared Costs</h3>
+
+            <p>
+              This expense already contains shared costs.
+              Another split cannot be created.
+            </p>
+
+            <a routerLink="/debts" class="primary-btn">
+              View Existing Debts
+            </a>
+
+          } @else if (!options.groups.length) {
+
+            <h3>No available groups</h3>
+
+            <p>
+              The vehicle must belong to a group
+              that includes the payer.
+            </p>
+
+            <a routerLink="/groups" class="primary-btn">
+              View Groups
+            </a>
+
+          } @else {
+
+            <div class="split-fields">
+
+              <!-- GROUP SELECTION -->
+
+              <label class="split-field">
+
+                <span>Select Group</span>
+
+                <select
+                  [value]="selectedGroupId ?? ''"
+                  (change)="selectSplitGroup($any($event.target).value)"
+                  [disabled]="splitSaving"
+                >
+
+                  <option value="">
+                    Select a group
+                  </option>
+
+                  @for (group of options.groups; track group.id) {
+
+                    <option [value]="group.id">
+                      {{ group.name }}
+                    </option>
+
+                  }
+
+                </select>
+
+              </label>
+
+              @if (splitGroup; as group) {
+
+                <!-- SPLIT MODE -->
+
+                <div>
+
+                  <h3>Split Method</h3>
+
+                  <div class="split-mode">
+
+                    <button
+                      type="button"
+                      [class.active]="splitMode === 'equal'"
+                      [attr.aria-pressed]="splitMode === 'equal'"
+                      (click)="setSplitMode('equal')"
+                      [disabled]="splitSaving"
+                    >
+                      Equal Split
+                    </button>
+
+                    <button
+                      type="button"
+                      [class.active]="splitMode === 'custom'"
+                      [attr.aria-pressed]="splitMode === 'custom'"
+                      (click)="setSplitMode('custom')"
+                      [disabled]="splitSaving"
+                    >
+                      Custom Split
+                    </button>
+
+                  </div>
+
+                  @if (splitMode === 'equal') {
+
+                    <p>
+                      Divide the expense equally between
+                      all selected participants.
+                    </p>
+
+                  } @else {
+
+                    <p>
+                      Enter an individual amount for each participant.
+                      Changing the participants resets the amounts.
+                    </p>
+
+                  }
+
+                </div>
+
+                <!-- PARTICIPANTS -->
+
+                <div>
+
+                  <h3>Participants</h3>
+
+                  @for (member of group.members; track member.id) {
+
+                    <div class="split-member">
+
+                      <label>
+
+                        <input
+                          type="checkbox"
+                          [checked]="selectedIds.has(member.id)"
+                          [disabled]="member.id === options.payerId || splitSaving"
+                          (change)="toggleParticipant(member.id, $any($event.target).checked)"
+                        >
+
+                        <span>
+
+                          {{ member.name }}
+
+                          @if (member.id === options.payerId) {
+                            <strong> — Payer</strong>
+                          }
+
+                        </span>
+
+                      </label>
+
+                      @if (selectedIds.has(member.id)) {
+
+                        @if (splitMode === 'custom') {
+
+                          <input
+                            type="text"
+                            inputmode="decimal"
+                            placeholder="0.00"
+                            [attr.aria-label]="'Amount for ' + member.name"
+                            [value]="customAmounts[member.id] ?? ''"
+                            (input)="setCustomAmount(member.id, $any($event.target).value)"
+                            [disabled]="splitSaving"
+                          >
+
+                        } @else {
+
+                          <strong>
+                            {{ money((allocationCents(member.id) ?? 0) / 100) }}
+                          </strong>
+
+                        }
+
+                      } @else {
+
+                        <span>Not included</span>
+
+                      }
+
+                    </div>
+
+                  }
+
+                </div>
+
+                <!-- LIVE PREVIEW -->
+
+                <div>
+
+                  <h3>Split Summary</h3>
+
+                  <div class="details-grid">
+
+                    <div class="detail-item">
+
+                      <span>Total Expense</span>
+
+                      <strong>
+                        {{ money(options.amount) }}
+                      </strong>
+
+                    </div>
+
+                    <div class="detail-item">
+
+                      <span>Selected Participants</span>
+
+                      <strong>
+                        {{ selectedMembers.length }}
+                      </strong>
+
+                    </div>
+
+                    <div class="detail-item">
+
+                      <span>Allocated Amount</span>
+
+                      <strong>
+                        {{ money(allocatedCents / 100) }}
+                      </strong>
+
+                    </div>
+
+                    <div class="detail-item">
+
+                      <span>Remaining Amount</span>
+
+                      <strong>
+                        {{ money(remainingCents / 100) }}
+                      </strong>
+
+                    </div>
+
+                    <div class="detail-item">
+
+                      <span>Payer's Own Share</span>
+
+                      <strong>
+                        {{ money((allocationCents(options.payerId) ?? 0) / 100) }}
+                      </strong>
+
+                    </div>
+
+                    <div class="detail-item">
+
+                      <span>Total Repayments</span>
+
+                      <strong>
+                        {{ money((allocatedCents - (allocationCents(options.payerId) ?? 0)) / 100) }}
+                      </strong>
+
+                    </div>
+
+                  </div>
+
+                </div>
+
+                <!-- VALIDATION -->
+
+                @if (splitValidation) {
+
+                  <p class="split-error" role="status">
+                    {{ splitValidation }}
+                  </p>
+
+                } @else {
+
+                  <p class="split-success">
+                    The full expense amount has been allocated.
+                  </p>
+
+                }
+
+                <!-- SAVE SPLIT -->
+
+                <div class="expense-actions">
+
+                  <button
+                    type="button"
+                    class="edit-btn"
+                    (click)="saveSplit()"
+                    [disabled]="!canSaveSplit"
+                  >
+
+                    @if (splitSaving) {
+                      Saving...
+                    } @else {
+                      Save Split
+                    }
+
+                  </button>
+
+                  <button
+                    type="button"
+                    class="split-secondary"
+                    (click)="closeSplit()"
+                    [disabled]="splitSaving"
+                  >
+                    Cancel
+                  </button>
+
+                </div>
+
+              }
+
+            </div>
+
+          }
+
+        } @else {
+
+          <button
+            type="button"
+            class="split-secondary"
+            (click)="openSplit()"
+          >
+            Try Again
+          </button>
+
+        }
+
+      </section>
+
+    }
 
   }
 
