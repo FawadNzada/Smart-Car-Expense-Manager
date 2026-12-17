@@ -1,0 +1,275 @@
+<section class="analysis-card" aria-labelledby="cost-analysis-title">
+
+  <header class="analysis-header">
+
+    <div>
+
+      <h2 id="cost-analysis-title">
+        Cost Analysis
+      </h2>
+
+      <p>
+        Compare vehicle costs over the last six calendar months.
+      </p>
+
+    </div>
+
+    <div class="analysis-filter">
+
+      <label for="analysis-vehicle">
+        Vehicle
+      </label>
+
+      <select
+        id="analysis-vehicle"
+        [value]="selectedPlate"
+        (change)="selectVehicle($any($event.target).value)"
+      >
+
+        <option value="">
+          All vehicles
+        </option>
+
+        @for (vehicle of vehicles; track vehicle.plate) {
+
+          <option [value]="vehicle.plate">
+
+            {{ vehicle.name }} ({{ vehicle.plate }})
+
+          </option>
+
+        }
+
+      </select>
+
+    </div>
+
+  </header>
+
+  @if (analysis; as data) {
+
+    <div class="analysis-summary">
+
+      <div class="analysis-metric">
+
+        <span>6-month expenses</span>
+
+        <strong>{{ money(data.total) }}</strong>
+
+        <small>
+          {{ data.count }} recorded expenses
+        </small>
+
+      </div>
+
+      <div class="analysis-metric">
+
+        <span>Average expense</span>
+
+        <strong>{{ money(data.average) }}</strong>
+
+      </div>
+
+      <div class="analysis-metric">
+
+        <span>Highest-cost category</span>
+
+        <strong>
+          {{ data.highestCategory?.label || '—' }}
+        </strong>
+
+        <small>
+          {{ money(data.highestCategory?.amount || 0) }}
+        </small>
+
+      </div>
+
+    </div>
+
+    @if (data.count === 0) {
+
+      <p class="analysis-empty">
+        No recorded expenses for this selection
+        in the last six months.
+      </p>
+
+    }
+
+    <div class="analysis-columns">
+
+      <!-- MONTHLY COSTS -->
+
+      <div class="analysis-panel">
+
+        <h3>Monthly costs</h3>
+
+        <p>Current month is shown to date.</p>
+
+        @for (month of data.monthly; track month.label; let last = $last) {
+
+          <div class="analysis-bar-row">
+
+            <div class="analysis-bar-label">
+
+              <span>
+                {{ month.label }}{{ last ? ' · to date' : '' }}
+              </span>
+
+              <strong>
+                {{ money(month.amount) }}
+              </strong>
+
+            </div>
+
+            <div class="analysis-track">
+
+              <div
+                class="analysis-fill"
+                [style.width.%]="month.percentage">
+              </div>
+
+            </div>
+
+          </div>
+
+        }
+
+      </div>
+
+      <!-- CATEGORY COMPARISON -->
+
+      <div class="analysis-panel">
+
+        <h3>Category comparison</h3>
+
+        @for (category of data.categories; track category.label) {
+
+          <div class="analysis-bar-row">
+
+            <div class="analysis-bar-label">
+
+              <span>
+                {{ category.label }} · {{ percent(category.percentage) }}
+              </span>
+
+              <strong>
+                {{ money(category.amount) }}
+              </strong>
+
+            </div>
+
+            <div class="analysis-track">
+
+              <div
+                class="analysis-fill"
+                [style.width.%]="category.percentage">
+              </div>
+
+            </div>
+
+          </div>
+
+        } @empty {
+
+          <p>No category data yet.</p>
+
+        }
+
+      </div>
+
+    </div>
+
+    <!-- MONTHLY TREND -->
+
+    <div class="analysis-trend">
+
+      <h3>Month-to-date trend</h3>
+
+      <p>
+
+        {{ data.currentMonthLabel }}
+        through {{ data.currentCutoff }}
+        versus
+        {{ data.previousMonthLabel }}
+        through {{ data.previousCutoff }}.
+
+      </p>
+
+      <div class="trend-values">
+
+        <div>
+
+          <span>Current month</span>
+
+          <strong>
+            {{ money(data.current) }}
+          </strong>
+
+        </div>
+
+        <div>
+
+          <span>Previous month</span>
+
+          <strong>
+            {{ money(data.previous) }}
+          </strong>
+
+        </div>
+
+        <div>
+
+          <span>Change</span>
+
+          <strong
+            [class.higher]="data.difference > 0"
+            [class.lower]="data.difference < 0">
+
+            {{ data.difference > 0 ? '+' : '' }}{{ money(data.difference) }}
+
+          </strong>
+
+        </div>
+
+      </div>
+
+      @if (data.changePercent !== null) {
+
+        <p>
+
+          @if (data.difference > 0) {
+
+            Recorded costs increased by
+            {{ percent(data.changePercent) }}.
+
+          } @else if (data.difference < 0) {
+
+            Recorded costs decreased by
+            {{ percent(-data.changePercent) }}.
+
+          } @else {
+
+            Recorded costs remained unchanged.
+
+          }
+
+        </p>
+
+      } @else if (data.current > 0) {
+
+        <p>
+          No recorded expenses in the comparison period.
+          Percentage change is unavailable.
+        </p>
+
+      } @else {
+
+        <p>No recorded expenses in either comparison period.</p>
+
+      }
+
+    </div>
+
+  }
+
+</section>

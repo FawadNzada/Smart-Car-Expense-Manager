@@ -1,0 +1,191 @@
+:host {
+  display: block;
+  margin-top: 24px;
+  color: #f2f0eb;
+}
+
+.analysis-card {
+  background: #101113;
+  border: 1px solid #29271f;
+  border-radius: 20px;
+  padding: clamp(18px, 2.5vw, 32px);
+}
+
+.analysis-header,
+.analysis-bar-label,
+.trend-values {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.analysis-header {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+
+h2, h3, p {
+  margin: 0;
+}
+
+h2 {
+  font-size: 1.65rem;
+}
+
+h3 {
+  font-size: 1.05rem;
+  margin-bottom: 12px;
+}
+
+p, small {
+  color: #aca9a3;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.analysis-header p {
+  margin-top: 8px;
+}
+
+.analysis-filter {
+  display: grid;
+  gap: 6px;
+  min-width: 220px;
+  max-width: 100%;
+}
+
+.analysis-filter label,
+.analysis-metric span,
+.trend-values span {
+  color: #aca9a3;
+  font-size: 0.8rem;
+}
+
+select {
+  background: #17181a;
+  color: #f2f0eb;
+  border: 1px solid #454035;
+  border-radius: 8px;
+  padding: 11px 14px;
+  font: inherit;
+  color-scheme: dark;
+}
+
+select:focus-visible {
+  outline: 2px solid #d5ad58;
+  outline-offset: 3px;
+}
+
+.analysis-summary,
+.analysis-columns {
+  display: grid;
+  gap: 16px;
+}
+
+.analysis-summary {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 20px;
+}
+
+.analysis-metric,
+.analysis-panel,
+.analysis-trend {
+  background: #151617;
+  border: 1px solid #282829;
+  border-radius: 12px;
+  padding: 18px;
+}
+
+.analysis-metric {
+  display: grid;
+  align-content: start;
+  gap: 9px;
+}
+
+.analysis-metric strong {
+  font-size: clamp(1.15rem, 2vw, 1.65rem);
+  color: #e7ba63;
+  overflow-wrap: anywhere;
+}
+
+.analysis-columns {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.analysis-bar-row {
+  margin-top: 18px;
+}
+
+.analysis-bar-label {
+  font-size: 0.86rem;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.analysis-bar-label strong {
+  color: #e7ba63;
+}
+
+.analysis-track {
+  height: 8px;
+  background: #28292b;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.analysis-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #916417, #e4b85e);
+  transition: width 180ms ease;
+}
+
+.analysis-trend {
+  margin-top: 16px;
+}
+
+.trend-values {
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+
+.trend-values > div {
+  display: grid;
+  gap: 7px;
+  flex: 1 1 120px;
+}
+
+.trend-values strong {
+  font-size: 1.3rem;
+}
+
+.higher {
+  color: #edac83;
+}
+
+.lower {
+  color: #62c6a2;
+}
+
+.analysis-empty {
+  padding: 14px 0;
+}
+
+@media (max-width: 750px) {
+  .analysis-summary,
+  .analysis-columns {
+    grid-template-columns: 1fr;
+  }
+
+  .analysis-filter {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .analysis-fill {
+    transition: none;
+  }
+}

@@ -5,6 +5,7 @@ import { VehicleService } from '../../services/vehicle.service';
 import { ReservationService } from '../../services/reservation.service';
 import { TripService } from '../../services/trip.service';
 import { ExpenseService } from '../../services/expense.service';
+import { CostAnalysisComponent } from '../cost-analysis/cost-analysis.component';
 
 interface DebtApiItem {
   id: number;
@@ -22,6 +23,7 @@ interface DebtApiItem {
 @Component({
   selector: 'app-statistics',
   standalone: true,
+  imports: [CostAnalysisComponent],
   templateUrl: './statistics.component.html',
   styleUrls: ['./statistics.component.css']
 })
