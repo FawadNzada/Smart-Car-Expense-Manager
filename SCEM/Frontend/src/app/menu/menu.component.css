@@ -144,3 +144,52 @@
 
   border-color: #ffc52e;
 }
+
+@media (max-width: 760px) {
+
+  :host {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .scem-sidebar {
+    position: static;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    padding: 10px;
+    box-sizing: border-box;
+  }
+
+  .sidebar-navigation {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .sidebar-link {
+    min-width: 0;
+    min-height: 42px;
+    padding: 8px;
+    gap: 6px;
+    font-size: 12px;
+  }
+
+  .sidebar-bottom {
+    margin-top: 10px;
+  }
+
+  .sidebar-logout {
+    min-height: 40px;
+  }
+
+}
+
+@media (max-width: 420px) {
+
+  .sidebar-navigation {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+}
