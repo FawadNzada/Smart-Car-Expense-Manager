@@ -3,39 +3,30 @@
   <header class="analysis-header">
 
     <div>
-
-      <h2 id="cost-analysis-title">
-        Cost Analysis
-      </h2>
+      <h2 id="cost-analysis-title">Cost Analysis</h2>
 
       <p>
         Compare vehicle costs over the last six calendar months.
       </p>
-
     </div>
 
     <div class="analysis-filter">
 
-      <label for="analysis-vehicle">
-        Vehicle
-      </label>
+      <label for="analysis-vehicle">Vehicle</label>
 
       <select
         id="analysis-vehicle"
         [value]="selectedPlate"
+        [disabled]="summaryLoading()"
         (change)="selectVehicle($any($event.target).value)"
       >
 
-        <option value="">
-          All vehicles
-        </option>
+        <option value="">All vehicles</option>
 
         @for (vehicle of vehicles; track vehicle.plate) {
 
           <option [value]="vehicle.plate">
-
             {{ vehicle.name }} ({{ vehicle.plate }})
-
           </option>
 
         }
@@ -48,6 +39,8 @@
 
   @if (analysis; as data) {
 
+    <!-- SUMMARY -->
+
     <div class="analysis-summary">
 
       <div class="analysis-metric">
@@ -56,9 +49,7 @@
 
         <strong>{{ money(data.total) }}</strong>
 
-        <small>
-          {{ data.count }} recorded expenses
-        </small>
+        <small>{{ data.count }} recorded expenses</small>
 
       </div>
 
@@ -89,15 +80,14 @@
     @if (data.count === 0) {
 
       <p class="analysis-empty">
-        No recorded expenses for this selection
-        in the last six months.
+        No recorded expenses for this selection in the last six months.
       </p>
 
     }
 
-    <div class="analysis-columns">
+    <!-- MONTHLY COSTS -->
 
-      <!-- MONTHLY COSTS -->
+    <div class="analysis-columns">
 
       <div class="analysis-panel">
 
@@ -115,9 +105,7 @@
                 {{ month.label }}{{ last ? ' · to date' : '' }}
               </span>
 
-              <strong>
-                {{ money(month.amount) }}
-              </strong>
+              <strong>{{ money(month.amount) }}</strong>
 
             </div>
 
@@ -152,9 +140,7 @@
                 {{ category.label }} · {{ percent(category.percentage) }}
               </span>
 
-              <strong>
-                {{ money(category.amount) }}
-              </strong>
+              <strong>{{ money(category.amount) }}</strong>
 
             </div>
 
@@ -186,13 +172,8 @@
       <h3>Month-to-date trend</h3>
 
       <p>
-
-        {{ data.currentMonthLabel }}
-        through {{ data.currentCutoff }}
-        versus
-        {{ data.previousMonthLabel }}
-        through {{ data.previousCutoff }}.
-
+        {{ data.currentMonthLabel }} through {{ data.currentCutoff }}
+        versus {{ data.previousMonthLabel }} through {{ data.previousCutoff }}.
       </p>
 
       <div class="trend-values">
@@ -201,9 +182,7 @@
 
           <span>Current month</span>
 
-          <strong>
-            {{ money(data.current) }}
-          </strong>
+          <strong>{{ money(data.current) }}</strong>
 
         </div>
 
@@ -211,9 +190,7 @@
 
           <span>Previous month</span>
 
-          <strong>
-            {{ money(data.previous) }}
-          </strong>
+          <strong>{{ money(data.previous) }}</strong>
 
         </div>
 
@@ -239,13 +216,11 @@
 
           @if (data.difference > 0) {
 
-            Recorded costs increased by
-            {{ percent(data.changePercent) }}.
+            Recorded costs increased by {{ percent(data.changePercent) }}.
 
           } @else if (data.difference < 0) {
 
-            Recorded costs decreased by
-            {{ percent(-data.changePercent) }}.
+            Recorded costs decreased by {{ percent(-data.changePercent) }}.
 
           } @else {
 
@@ -267,6 +242,78 @@
         <p>No recorded expenses in either comparison period.</p>
 
       }
+
+    </div>
+
+    <!-- AI COST SUMMARY -->
+
+    <div class="analysis-ai" aria-labelledby="ai-summary-title">
+
+      <div class="ai-header">
+
+        <div>
+
+          <h3 id="ai-summary-title">AI Cost Summary</h3>
+
+          <p>
+            Generate a summary of your selected vehicle costs.
+          </p>
+
+        </div>
+
+        <button
+          type="button"
+          class="ai-button"
+          (click)="generateSummary(data)"
+          [disabled]="summaryLoading() || data.count === 0">
+
+          {{ summaryLoading() ? 'Generating...' : 'Generate Summary' }}
+
+        </button>
+
+      </div>
+
+      <div aria-live="polite">
+
+        @if (summaryLoading()) {
+
+          <p class="ai-status">
+            The local AI is analysing your expenses...
+          </p>
+
+        } @else if (data.count === 0) {
+
+          <p class="ai-status">
+            No recorded expenses to summarise.
+          </p>
+
+        } @else if (summaryState(); as result) {
+
+          @if (result.key === summaryKey(data)) {
+
+            @if (result.error) {
+
+              <p class="ai-error" role="alert">
+                {{ result.error }}
+              </p>
+
+            } @else if (result.text) {
+
+              <p class="ai-result">
+                {{ result.text }}
+              </p>
+
+              <small>
+                AI-generated. Verify against the cost figures above.
+              </small>
+
+            }
+
+          }
+
+        }
+
+      </div>
 
     </div>
 

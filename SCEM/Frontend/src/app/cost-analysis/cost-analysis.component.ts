@@ -1,4 +1,7 @@
-import { Component, inject } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { firstValueFrom } from 'rxjs';
 import { Expense, ExpenseService } from '../../services/expense.service';
 
 interface AmountRow {
@@ -101,6 +104,14 @@ export function buildCostAnalysis(expenses: readonly Expense[], today = new Date
   };
 }
 
+type CostAnalysisData = ReturnType<typeof buildCostAnalysis>;
+
+interface AiSummaryState {
+  key: string;
+  text?: string;
+  error?: string;
+}
+
 @Component({
   selector: 'app-cost-analysis',
   standalone: true,
@@ -109,6 +120,12 @@ export function buildCostAnalysis(expenses: readonly Expense[], today = new Date
 })
 export class CostAnalysisComponent {
   private readonly expenseService = inject(ExpenseService);
+  private readonly http = inject(HttpClient);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly aiApiUrl = 'http://localhost:5123/AiCostSummary';
+
+  readonly summaryLoading = signal(false);
+  readonly summaryState = signal<AiSummaryState | null>(null);
 
   selectedPlate = '';
 
@@ -134,6 +151,7 @@ export class CostAnalysisComponent {
 
   selectVehicle(plate: string): void {
     this.selectedPlate = plate;
+    this.summaryState.set(null);
   }
 
   get analysis() {
@@ -143,6 +161,84 @@ export class CostAnalysisComponent {
     );
 
     return buildCostAnalysis(expenses);
+  }
+
+  private summaryPayload(data: CostAnalysisData) {
+    return {
+      total: data.total,
+      count: data.count,
+      highestCategory: data.highestCategory?.label ?? '',
+      highestCategoryAmount: data.highestCategory?.amount ?? 0,
+      currentMonthAmount: data.current,
+      previousMonthAmount: data.previous
+    };
+  }
+
+  summaryKey(data: CostAnalysisData): string {
+    return JSON.stringify({
+      plate: this.selectedPlate,
+      currentCutoff: data.currentCutoff,
+      previousCutoff: data.previousCutoff,
+      ...this.summaryPayload(data)
+    });
+  }
+
+  async generateSummary(data: CostAnalysisData): Promise<void> {
+    if (this.summaryLoading() || data.count === 0 || !data.highestCategory) {
+      return;
+    }
+
+    const key = this.summaryKey(data);
+    this.summaryLoading.set(true);
+    this.summaryState.set(null);
+
+    try {
+      const result = await firstValueFrom(
+        this.http.post<{ summary: string }>(
+          this.aiApiUrl,
+          this.summaryPayload(data)
+        ).pipe(takeUntilDestroyed(this.destroyRef))
+      );
+
+      const text = result?.summary?.trim();
+      if (!text) {
+        this.summaryState.set({
+          key,
+          error: 'The AI returned an empty summary. Please try again.'
+        });
+        return;
+      }
+
+      this.summaryState.set({ key, text });
+    } catch (error) {
+      this.summaryState.set({
+        key,
+        error: this.summaryErrorMessage(error)
+      });
+    } finally {
+      this.summaryLoading.set(false);
+    }
+  }
+
+  private summaryErrorMessage(error: unknown): string {
+    if (error instanceof HttpErrorResponse) {
+      switch (error.status) {
+        case 401:
+          return 'Your session has expired. Please sign in again.';
+        case 403:
+          return 'You do not have permission to generate a summary.';
+        case 0:
+          return 'Cannot connect to the SCEM backend.';
+        case 503:
+          return 'Ollama is unavailable. Please start Ollama and try again.';
+        case 504:
+          return 'The local AI took too long to respond. Please try again.';
+        case 502:
+          return 'Ollama could not generate a cost summary. Check the local model.';
+      }
+    }
+
+    return 'Could not generate the cost summary. Please try again.';
   }
 
   money(value: number): string {
