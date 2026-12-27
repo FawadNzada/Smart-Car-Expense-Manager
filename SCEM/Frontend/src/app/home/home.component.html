@@ -1,8 +1,6 @@
 <div class="home-page">
 
-  <!-- =========================
-       TOP BAR
-       ========================= -->
+  <!-- TOP BAR -->
 
   <header class="home-topbar">
 
@@ -12,13 +10,9 @@
 
       @if (isAuthenticated) {
 
-        <a
-          routerLink="/profile"
-          class="account-btn">
+        <a routerLink="/profile" class="account-btn">
 
-          <span class="welcome-mark">
-            ✦
-          </span>
+          <span class="welcome-mark">✦</span>
 
           <span class="welcome-text">
             Willkommen, {{ firstName }}!
@@ -32,18 +26,14 @@
           type="button"
           class="login-btn"
           (click)="login()">
-
           Login
-
         </button>
 
         <button
           type="button"
           class="register-btn"
           (click)="register()">
-
           Register
-
         </button>
 
       }
@@ -52,14 +42,9 @@
 
   </header>
 
-
-  <!-- =========================
-       HERO SECTION
-       ========================= -->
+  <!-- HERO SECTION -->
 
   <section class="home-hero">
-
-    <!-- LEFT SIDE -->
 
     <div class="hero-copy">
 
@@ -68,61 +53,43 @@
       </span>
 
       <h1>
-
-        Manage
-        <br>
-
-        Shared
-        <br>
-
+        Manage<br>
+        Shared<br>
         Vehicles
-
-        <span>
-          Smarter.
-        </span>
-
+        <span>Smarter.</span>
       </h1>
 
-
       <p>
-
         Reserve vehicles, track trips, manage expenses
         and optimize repayments with intelligent cost
         management and AI-powered receipt recognition.
-
       </p>
-
-
-      <!-- BUTTONS -->
 
       <div class="hero-actions">
 
         <a
           routerLink="/dashboard"
           class="primary-btn">
-
           Get Started
-
         </a>
 
         <a
           href="#features"
           class="secondary-btn">
-
           Learn More
-
         </a>
 
       </div>
 
-
-      <!-- STATISTICS -->
+      <!-- LIVE STATISTICS -->
 
       <div class="hero-stats">
 
         <div>
 
-          <strong>4</strong>
+          <strong>
+            {{ counts().vehicles ?? (statsLoading() ? '…' : '—') }}
+          </strong>
 
           <span>Vehicles</span>
 
@@ -130,7 +97,9 @@
 
         <div>
 
-          <strong>12</strong>
+          <strong>
+            {{ counts().reservations ?? (statsLoading() ? '…' : '—') }}
+          </strong>
 
           <span>Reservations</span>
 
@@ -138,7 +107,9 @@
 
         <div>
 
-          <strong>48</strong>
+          <strong>
+            {{ counts().trips ?? (statsLoading() ? '…' : '—') }}
+          </strong>
 
           <span>Trips</span>
 
@@ -146,12 +117,23 @@
 
       </div>
 
+      @if (statsError()) {
+
+        <p role="status">
+          Some statistics could not be loaded.
+        </p>
+
+      } @else if (!isAuthenticated) {
+
+        <p>
+          Sign in to view your statistics.
+        </p>
+
+      }
+
     </div>
 
-
-    <!-- =========================
-         RIGHT SIDE - BIG IMAGE
-         ========================= -->
+    <!-- HERO IMAGE -->
 
     <div class="hero-art">
 
@@ -166,51 +148,46 @@
 
   </section>
 
-
-  <!-- =========================
-       SHARED FLEET SECTION
-       ========================= -->
+  <!-- SHARED FLEET -->
 
   <section class="fleet-section">
 
     <div class="fleet-card">
 
-
-      <!-- LEFT INFORMATION -->
-
       <div class="fleet-information">
 
         <span class="fleet-label">
-
           SHARED FLEET
-
         </span>
 
         <h2>
-
-          Your vehicles
-          <br>
+          Shared vehicles<br>
           at a glance
-
         </h2>
 
         <p>
-
-          Explore our shared fleet
+          Explore example vehicles
           and discover your next drive.
-
         </p>
 
         <span class="fleet-count">
 
-          {{ vehicles.length }} Vehicles
+          @if (isAuthenticated) {
+
+            {{ counts().vehicles ?? (statsLoading() ? '…' : '—') }}
+            Vehicles
+
+          } @else {
+
+            Vehicle examples
+
+          }
 
         </span>
 
       </div>
 
-
-      <!-- RIGHT CAROUSEL -->
+      <!-- CAROUSEL -->
 
       <div class="fleet-carousel">
 
@@ -235,18 +212,10 @@
 
         </div>
 
-
-        <!-- GRADIENT OVERLAY -->
-
         <div class="carousel-overlay"></div>
 
-
-        <!-- CURRENT VEHICLE NAME -->
-
         <div class="carousel-vehicle-name">
-
           {{ activeVehicle.name }}
-
         </div>
 
       </div>
@@ -255,37 +224,26 @@
 
   </section>
 
+  <!-- FEATURES -->
 
-  <!-- =========================
-       FEATURES
-       ========================= -->
-
-  <section
-    class="home-features"
-    id="features">
+  <section class="home-features" id="features">
 
     <div class="features-heading">
 
-      <span>
-        CORE FEATURES
-      </span>
+      <span>CORE FEATURES</span>
 
       <h2>
         Everything you need for shared mobility
       </h2>
 
       <p>
-
         Manage vehicles, reservations, trips
         and shared costs from one place.
-
       </p>
 
     </div>
 
-
     <div class="home-feature-grid">
-
 
       <!-- VEHICLES -->
 
@@ -295,15 +253,11 @@
           &#128663;
         </div>
 
-        <h3>
-          Vehicle Management
-        </h3>
+        <h3>Vehicle Management</h3>
 
         <p>
-
           Keep track of your shared vehicles,
           availability and important vehicle information.
-
         </p>
 
         <a routerLink="/vehicles">
@@ -311,7 +265,6 @@
         </a>
 
       </article>
-
 
       <!-- RESERVATIONS -->
 
@@ -321,15 +274,11 @@
           &#128197;
         </div>
 
-        <h3>
-          Reservations
-        </h3>
+        <h3>Reservations</h3>
 
         <p>
-
           Plan reservations and prevent scheduling
           conflicts between drivers.
-
         </p>
 
         <a routerLink="/reservations">
@@ -337,7 +286,6 @@
         </a>
 
       </article>
-
 
       <!-- TRIPS -->
 
@@ -347,15 +295,11 @@
           &#128739;
         </div>
 
-        <h3>
-          Trip Tracking
-        </h3>
+        <h3>Trip Tracking</h3>
 
         <p>
-
           Record completed and active trips
           including mileage and destinations.
-
         </p>
 
         <a routerLink="/trips">
@@ -363,7 +307,6 @@
         </a>
 
       </article>
-
 
       <!-- EXPENSES -->
 
@@ -373,15 +316,11 @@
           &#128179;
         </div>
 
-        <h3>
-          Smart Expenses
-        </h3>
+        <h3>Smart Expenses</h3>
 
         <p>
-
           Record shared expenses and keep track
           of who paid for each cost.
-
         </p>
 
         <a routerLink="/expenses">
@@ -394,39 +333,29 @@
 
   </section>
 
-
-  <!-- =========================
-       CALL TO ACTION
-       ========================= -->
+  <!-- CALL TO ACTION -->
 
   <section class="home-cta">
 
     <div>
 
-      <span>
-        READY TO START?
-      </span>
+      <span>READY TO START?</span>
 
       <h2>
         Manage your shared vehicles smarter.
       </h2>
 
       <p>
-
         Keep vehicles, trips, reservations
         and costs organized in one system.
-
       </p>
 
     </div>
 
-
     <a
       routerLink="/dashboard"
       class="primary-btn">
-
       Open Dashboard
-
     </a>
 
   </section>

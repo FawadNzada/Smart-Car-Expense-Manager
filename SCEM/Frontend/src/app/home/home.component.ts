@@ -8,6 +8,8 @@ import {
 } from '@angular/core';
 
 import { RouterLink } from '@angular/router';
+import { HttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
 
 import Keycloak from 'keycloak-js';
 
@@ -35,6 +37,8 @@ export class HomeComponent implements OnInit, OnDestroy {
   private readonly profileService = inject(ProfileService);
 
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly http = inject(HttpClient);
+  private readonly apiUrl = 'http://localhost:5123';
 
   private destroyed = false;
 
@@ -46,6 +50,20 @@ export class HomeComponent implements OnInit, OnDestroy {
   isAuthenticated = false;
 
   firstName = 'User';
+
+  // Live statistics: null means no value has been loaded.
+  readonly counts = signal<{
+    vehicles: number | null;
+    reservations: number | null;
+    trips: number | null;
+  }>({
+    vehicles: null,
+    reservations: null,
+    trips: null
+  });
+
+  readonly statsLoading = signal(false);
+  readonly statsError = signal(false);
 
 
   // ============================
@@ -129,10 +147,60 @@ export class HomeComponent implements OnInit, OnDestroy {
 
     this.loadNameFromToken();
 
+    void this.loadHomeStatistics();
     await this.loadProfileName();
 
   }
 
+
+  // ============================
+  // LOAD LIVE STATISTICS
+  // ============================
+  private async loadHomeStatistics(): Promise<void> {
+    this.statsLoading.set(true);
+    this.statsError.set(false);
+
+    try {
+      const [vehicles, reservations, trips] =
+        await Promise.all([
+          this.loadCount('Vehicle'),
+          this.loadCount('Reservation'),
+          this.loadCount('Trip')
+        ]);
+
+      if (this.destroyed) return;
+
+      this.counts.set({ vehicles, reservations, trips });
+      this.statsError.set(
+        vehicles === null ||
+        reservations === null ||
+        trips === null
+      );
+    } finally {
+      if (!this.destroyed) {
+        this.statsLoading.set(false);
+      }
+    }
+  }
+
+  private async loadCount(
+    resource: 'Vehicle' | 'Reservation' | 'Trip'
+  ): Promise<number | null> {
+    try {
+      const items = await firstValueFrom(
+        this.http.get<unknown[]>(`${this.apiUrl}/${resource}`)
+      );
+
+      if (!Array.isArray(items)) {
+        throw new Error('Expected an array.');
+      }
+
+      return items.length;
+    } catch (error) {
+      console.error(`Error loading home statistics: ${resource}`, error);
+      return null;
+    }
+  }
 
   // ============================
   // KEYCLOAK TOKEN FALLBACK
