@@ -50,5 +50,6 @@ public class ApplicationDbContext : DbContext
         modelBuilder.Entity<ExpenseShare>().Map();
         modelBuilder.Entity<Reservation>().Map();
         modelBuilder.Entity<Settlement>().Map();
+        modelBuilder.Entity<ExpenseReceipt>().Map();
     }
 }

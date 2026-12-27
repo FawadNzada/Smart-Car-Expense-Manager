@@ -3,6 +3,10 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.ComponentModel.DataAnnotations;
+using System.IO;
+using System.Text.Json;
+using System.Threading;
 using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
@@ -11,9 +15,11 @@ using Core.Contracts;
 using Core.Entities;
 
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 using WebApi.DTOs;
+using Tesseract;
 
 namespace WebApi.Controllers;
 
@@ -190,6 +196,9 @@ public class ExpenseController : ControllerBase
         if (input.Amount <= 0)
             return "Amount must be greater than zero.";
 
+        if (decimal.Round(input.Amount, 2) != input.Amount)
+            return "Amount can have a maximum of two decimal places.";
+
         if (input.Notes?.Length > 1024)
             return "Notes are too long.";
 
@@ -198,11 +207,14 @@ public class ExpenseController : ControllerBase
             "yyyy-MM-dd",
             CultureInfo.InvariantCulture,
             DateTimeStyles.None,
-            out _
+            out var parsedDate
         ))
         {
             return "Date must use yyyy-MM-dd.";
         }
+
+        if (parsedDate.Date > DateTime.Today)
+            return "Expense date cannot be in the future.";
 
         if (input.TripId is <= 0)
             return "Invalid trip ID.";
@@ -286,13 +298,186 @@ public class ExpenseController : ControllerBase
         return Ok(ToDto(expense));
     }
 
+    // Receipt access uses the same visibility rules as the expense itself.
+    private async Task<ExpenseReceipt?> GetVisibleReceiptAsync(int id)
+    {
+        var currentUser = await FindCurrentUserAsync();
+        if (currentUser is null) return null;
+
+        var expense = await _uow.ExpenseRepository.GetByIdAsync(id);
+        if (expense is null) return null;
+
+        if (expense.PaidById != currentUser.Id)
+        {
+            var sharedVehicleIds = await GetSharedVehicleIdsAsync(currentUser.Id);
+            if (!sharedVehicleIds.Contains(expense.VehicleId)) return null;
+        }
+
+        var withReceipt = await _uow.ExpenseRepository.GetByIdAsync(
+            id, nameof(Expense.Receipt));
+
+        return withReceipt?.Receipt;
+    }
+
+    [HttpGet("{id:int}/receipt/info")]
+    public async Task<IActionResult> GetReceiptInfoAsync(int id)
+    {
+        var receipt = await GetVisibleReceiptAsync(id);
+        if (receipt is null) return NotFound();
+
+        Response.Headers["Cache-Control"] = "no-store";
+        return Ok(new
+        {
+            merchant = receipt.Merchant,
+            contentType = receipt.ContentType,
+            createdAt = receipt.CreatedAt
+        });
+    }
+
+    [HttpGet("{id:int}/receipt")]
+    public async Task<IActionResult> GetReceiptImageAsync(int id)
+    {
+        var receipt = await GetVisibleReceiptAsync(id);
+        if (receipt is null) return NotFound();
+
+        Response.Headers["Cache-Control"] = "no-store";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return File(receipt.Image, receipt.ContentType);
+    }
+
     // =========================================
     // POST /Expense
     // =========================================
 
     [HttpPost]
-    public async Task<ActionResult<ExpenseDto>>
+    public Task<ActionResult<ExpenseDto>>
         CreateAsync([FromBody] ExpenseInputDto input)
+    {
+        return CreateExpenseAsync(input, null);
+    }
+
+    private const int MaxReceiptBytes = 10 * 1024 * 1024;
+
+    public sealed class CreateReceiptExpenseForm
+    {
+        [Required]
+        public string? LicensePlate { get; set; }
+
+        [Required]
+        public string? Category { get; set; }
+
+        // Text input avoids locale-dependent multipart decimal conversion.
+        [Required]
+        public string? Amount { get; set; }
+
+        [Required]
+        public string? Date { get; set; }
+
+        public int? PaidById { get; set; }
+        public int? TripId { get; set; }
+        public string? Notes { get; set; }
+        public string? Merchant { get; set; }
+
+        [Required]
+        public IFormFile? File { get; set; }
+    }
+
+    // POST /Expense/with-receipt
+    [HttpPost("with-receipt")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(MaxReceiptBytes + 1024 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxReceiptBytes + 1024 * 1024)]
+    public async Task<ActionResult<ExpenseDto>> CreateWithReceiptAsync(
+        [FromForm] CreateReceiptExpenseForm form,
+        CancellationToken cancellationToken)
+    {
+        if (!decimal.TryParse(
+                form.Amount?.Trim(),
+                NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture,
+                out var amount))
+        {
+            return BadRequest(new { message = "Amount must be a decimal number, for example 39.98." });
+        }
+
+        // Map the individual multipart fields to the existing expense DTO.
+        // Reuse its JSON contract without requiring an embedded JSON form field.
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        ExpenseInputDto? input;
+        try
+        {
+            input = JsonSerializer.SerializeToElement(new
+            {
+                licensePlate = form.LicensePlate,
+                category = form.Category,
+                amount,
+                date = form.Date,
+                paidById = form.PaidById,
+                tripId = form.TripId,
+                notes = form.Notes
+            }, options).Deserialize<ExpenseInputDto>(options);
+        }
+        catch (JsonException)
+        {
+            return BadRequest(new { message = "Invalid expense data." });
+        }
+
+        if (input is null)
+            return BadRequest(new { message = "Valid expense data is required." });
+
+        if (!TryValidateModel(input))
+            return ValidationProblem(ModelState);
+
+        var validationError = Validate(input);
+        if (validationError is not null)
+            return BadRequest(new { message = validationError });
+
+        if (form.Merchant?.Trim().Length > 120)
+            return BadRequest(new { message = "Merchant must not exceed 120 characters." });
+
+        var file = form.File;
+        if (file is null || file.Length == 0 || file.Length > MaxReceiptBytes)
+            return BadRequest(new { message = "Select a receipt image of up to 10 MB." });
+
+        await using var memory = new MemoryStream((int)file.Length);
+        await file.CopyToAsync(memory, cancellationToken);
+        var bytes = memory.ToArray();
+
+        if (!ReceiptController.TryReadImageSize(bytes, out var width, out var height) ||
+            width > 10000 || height > 10000 || (long)width * height > 20_000_000)
+        {
+            return BadRequest(new { message = "Upload a valid JPEG or PNG receipt (max. 20 megapixels)." });
+        }
+
+        try
+        {
+            // Validate that the actual image can be decoded.
+            using var image = Pix.LoadFromMemory(bytes);
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or TesseractException)
+        {
+            return BadRequest(new { message = "The receipt image could not be decoded." });
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or TypeInitializationException)
+        {
+            return StatusCode(503, new { message = "The local image decoder is unavailable." });
+        }
+
+        var contentType = bytes[0] == 137 ? "image/png" : "image/jpeg";
+        var receipt = new ExpenseReceipt
+        {
+            Image = bytes,
+            ContentType = contentType,
+            Merchant = string.IsNullOrWhiteSpace(form.Merchant) ? null : form.Merchant.Trim(),
+            CreatedAt = DateTime.UtcNow
+        };
+
+        // Create the expense and dependent receipt in one transaction.
+        return await CreateExpenseAsync(input, receipt);
+    }
+
+    private async Task<ActionResult<ExpenseDto>> CreateExpenseAsync(
+        ExpenseInputDto input, ExpenseReceipt? receipt)
     {
         var validationError = Validate(input);
 
@@ -374,7 +559,8 @@ public class ExpenseController : ControllerBase
             PaidById = payerId,
             VehicleId = vehicle.Id,
             TripId = trip?.Id,
-            Notes = input.Notes?.Trim()
+            Notes = input.Notes?.Trim(),
+            Receipt = receipt
         };
 
         await _uow.ExpenseRepository.AddAsync(expense);
@@ -533,4 +719,3 @@ public class ExpenseController : ControllerBase
         return NoContent();
     }
 }
-

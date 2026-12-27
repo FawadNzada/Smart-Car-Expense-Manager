@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { ExpenseService } from '../../services/expense.service';
 import { VehicleService } from '../../services/vehicle.service';
+import { ExpenseReceiptComponent } from './expense-receipt.component';
 
 interface SplitMember { id: number; name: string; }
 interface SplitGroup { id: number; name: string; members: SplitMember[]; }
@@ -27,7 +28,7 @@ interface SplitResult {
 @Component({
   selector: 'app-expense-details',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, ExpenseReceiptComponent],
   templateUrl: './expense-details.component.html',
   styleUrls: ['./expense-details.component.css']
 })

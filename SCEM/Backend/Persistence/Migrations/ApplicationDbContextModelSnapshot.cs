@@ -65,6 +65,32 @@ namespace Persistence.Migrations
                     b.ToTable("Expense", (string)null);
                 });
 
+            modelBuilder.Entity("Core.Entities.ExpenseReceipt", b =>
+                {
+                    b.Property<int>("ExpenseId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("Image")
+                        .IsRequired()
+                        .HasColumnType("BLOB");
+
+                    b.Property<string>("Merchant")
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("ExpenseId");
+
+                    b.ToTable("ExpenseReceipt", (string)null);
+                });
+
             modelBuilder.Entity("Core.Entities.ExpenseShare", b =>
                 {
                     b.Property<int>("Id")
@@ -441,6 +467,17 @@ namespace Persistence.Migrations
                     b.Navigation("Vehicle");
                 });
 
+            modelBuilder.Entity("Core.Entities.ExpenseReceipt", b =>
+                {
+                    b.HasOne("Core.Entities.Expense", "Expense")
+                        .WithOne("Receipt")
+                        .HasForeignKey("Core.Entities.ExpenseReceipt", "ExpenseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Expense");
+                });
+
             modelBuilder.Entity("Core.Entities.ExpenseShare", b =>
                 {
                     b.HasOne("Core.Entities.Expense", "Expense")
@@ -563,6 +600,8 @@ namespace Persistence.Migrations
 
             modelBuilder.Entity("Core.Entities.Expense", b =>
                 {
+                    b.Navigation("Receipt");
+
                     b.Navigation("Shares");
                 });
 

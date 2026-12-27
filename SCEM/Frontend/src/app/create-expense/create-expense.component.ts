@@ -1,25 +1,82 @@
-import { Component, inject } from '@angular/core';
-import { HttpErrorResponse } from '@angular/common/http';
+import { Component, OnDestroy, inject } from '@angular/core';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
 import { VehicleService } from '../../services/vehicle.service';
 import { TripService } from '../../services/trip.service';
-import { ExpenseService, ExpensePayer } from '../../services/expense.service';
+import { Expense, ExpenseService, ExpensePayer } from '../../services/expense.service';
+
+interface ReceiptScanResult {
+  text: string;
+  amount: number | null;
+  date: string | null;
+  merchant: string | null;
+  category: string;
+  confidence: number;
+  warnings: string[];
+}
 
 @Component({
   selector: 'app-create-expense',
   standalone: true,
   imports: [FormsModule, RouterLink],
   templateUrl: './create-expense.component.html',
-  styleUrls: ['./create-expense.component.css']
+  styleUrls: ['./create-expense.component.css'],
+  styles: [`
+    .receipt-panel {
+      margin-bottom: 24px;
+      padding: 18px;
+      border: 1px solid rgba(214, 170, 72, .35);
+      border-radius: 14px;
+      background: rgba(215, 169, 70, .035);
+    }
+    .receipt-panel h2 { margin: 0 0 6px; font-size: 19px; color: #e5ba60; }
+    .receipt-hint { color: #aaa; font-size: 13px; line-height: 1.5; margin: 8px 0 14px; }
+    .receipt-panel input[type="file"] { display: none !important; }
+    .receipt-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .receipt-control {
+      display: inline-flex; align-items: center; justify-content: center;
+      border: 1px solid #97722d; border-radius: 9px; padding: 10px 13px;
+      background: #171510; color: #f0c66f; cursor: pointer; font: inherit; font-size: 13px;
+    }
+    .receipt-control:hover:not(:disabled) { background: #292112; }
+    .receipt-control:disabled { opacity: .5; cursor: not-allowed; }
+    .receipt-control.primary { background: #88621b; color: #fff; font-weight: 700; }
+    .receipt-control.remove { border-color: #5b5147; color: #d3c7b9; }
+    .receipt-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin: 16px 0; }
+    .receipt-preview img {
+      display: block; max-width: 100%; width: 110px; height: 145px;
+      object-fit: contain; border-radius: 8px; background: #0c0c0c;
+      border: 1px solid #3c3323;
+    }
+    .receipt-filename { min-width: 0; overflow-wrap: anywhere; color: #ccc; font-size: 13px; margin: 0; }
+    .receipt-result { color: #dfc28b; font-size: 13px; line-height: 1.5; margin: 12px 0; }
+    .receipt-result ul { margin: 8px 0; padding-left: 20px; }
+    .receipt-result details { margin-top: 8px; }
+    .receipt-result summary { cursor: pointer; }
+    .receipt-result pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; color: #ddd; }
+    .receipt-panel .form-group { margin: 12px 0 0; }
+    .receipt-error { margin: 12px 0 0; }
+  `]
 })
-export class CreateExpenseComponent {
+export class CreateExpenseComponent implements OnDestroy {
 
   private readonly vehicleService = inject(VehicleService);
   private readonly tripService = inject(TripService);
   private readonly expenseService = inject(ExpenseService);
   private readonly router = inject(Router);
+  private readonly http = inject(HttpClient);
+  private readonly apiUrl = 'http://localhost:5123';
+
+  receiptFile: File | null = null;
+  receiptPreviewUrl = '';
+  merchant = '';
+  receiptResult: ReceiptScanResult | null = null;
+  receiptError = '';
+  isScanning = false;
+  private destroyed = false;
 
   // =========================================
   // FORMULAR
@@ -135,12 +192,119 @@ export class CreateExpenseComponent {
   }
 
   // =========================================
+  // RECEIPT UPLOAD AND OCR
+  // =========================================
+
+  selectReceipt(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || this.isScanning || this.isSaving) return;
+
+    if (!/^(image\/jpeg|image\/png)$/.test(file.type) &&
+        !(file.type === '' && /\.(jpe?g|png)$/i.test(file.name))) {
+      this.receiptError = 'Choose a JPEG or PNG receipt.';
+      return;
+    }
+    if (file.size === 0 || file.size > 10 * 1024 * 1024) {
+      this.receiptError = 'The receipt image must be between 1 byte and 10 MB.';
+      return;
+    }
+
+    this.removeReceipt();
+    this.receiptFile = file;
+    this.receiptPreviewUrl = URL.createObjectURL(file);
+  }
+
+  removeReceipt(): void {
+    if (this.isScanning || this.isSaving) return;
+    if (this.receiptPreviewUrl) URL.revokeObjectURL(this.receiptPreviewUrl);
+    this.receiptFile = null;
+    this.receiptPreviewUrl = '';
+    this.receiptResult = null;
+    this.receiptError = '';
+    this.merchant = '';
+    // Already-entered expense fields remain editable and are not cleared.
+  }
+
+  async scanReceipt(): Promise<void> {
+    const file = this.receiptFile;
+    if (!file || this.isScanning || this.isSaving) return;
+
+    this.isScanning = true;
+    this.receiptError = '';
+    this.receiptResult = null;
+    const body = new FormData();
+    body.append('File', file, file.name);
+
+    try {
+      const result = await firstValueFrom(
+        this.http.post<ReceiptScanResult>(`${this.apiUrl}/Receipt/scan`, body)
+      );
+      if (this.destroyed) return;
+
+      this.receiptResult = result;
+      if (typeof result.amount === 'number' && Number.isFinite(result.amount) &&
+          result.amount > 0) {
+        this.amount = result.amount;
+      }
+      if (result.date && /^\d{4}-\d{2}-\d{2}$/.test(result.date) &&
+          result.date <= this.localDate(new Date())) {
+        this.expenseDate = result.date;
+      }
+      if (result.merchant) this.merchant = result.merchant.slice(0, 120);
+      if (['Fuel', 'Parking', 'Maintenance', 'Other'].includes(result.category)) {
+        this.category = result.category;
+      }
+    } catch (error) {
+      if (this.destroyed) return;
+      this.receiptError = this.apiError(error, 'Could not scan this receipt. Enter the expense manually or try another photo.');
+    } finally {
+      if (!this.destroyed) this.isScanning = false;
+    }
+  }
+
+  private apiError(error: unknown, fallback: string): string {
+    if (error instanceof HttpErrorResponse) {
+      if (error.status === 401) return 'Your session has expired. Please log in again.';
+      if (error.status === 0) return 'Cannot connect to the backend.';
+      const message = error.error?.message;
+      if (typeof message === 'string' && message.length <= 300) return message;
+    }
+    return fallback;
+  }
+
+  private async createExpenseWithReceipt(expense: Omit<Expense, 'id'>, file: File): Promise<Expense> {
+    const body = new FormData();
+    body.append('LicensePlate', expense.licensePlate);
+    body.append('Category', expense.category);
+    body.append('Amount', expense.amount.toFixed(2));
+    body.append('Date', expense.date);
+    if (expense.paidById != null) body.append('PaidById', String(expense.paidById));
+    if (expense.tripId != null && expense.tripId > 0) body.append('TripId', String(expense.tripId));
+    if (expense.notes) body.append('Notes', expense.notes);
+    if (this.merchant.trim()) body.append('Merchant', this.merchant.trim());
+    body.append('File', file, file.name);
+
+    const created = await firstValueFrom(
+      this.http.post<Expense>(`${this.apiUrl}/Expense/with-receipt`, body)
+    );
+    this.expenseService.expenses.push(created);
+    return created;
+  }
+
+  ngOnDestroy(): void {
+    this.destroyed = true;
+    if (this.receiptPreviewUrl) URL.revokeObjectURL(this.receiptPreviewUrl);
+  }
+
+  // =========================================
   // AUSGABE ERSTELLEN
   // =========================================
 
   async saveExpense(): Promise<void> {
 
-    if (this.isSaving) {
+    if (this.isSaving || this.isScanning) {
       return;
     }
 
@@ -248,12 +412,16 @@ export class CreateExpenseComponent {
     // POST /Expense
     // =====================================
 
+    if (this.receiptFile && this.merchant.trim().length > 120) {
+      this.errorMessage = 'Merchant cannot exceed 120 characters.';
+      return;
+    }
+
     this.isSaving = true;
 
     try {
 
-      const created =
-        await this.expenseService.createExpenseInBackend({
+      const expense: Omit<Expense, 'id'> = {
 
           vehicleName: vehicle.name,
 
@@ -275,13 +443,13 @@ export class CreateExpenseComponent {
             : '',
 
           notes: this.notes.trim()
+      };
 
-        });
+      const created = this.receiptFile
+        ? await this.createExpenseWithReceipt(expense, this.receiptFile)
+        : await this.expenseService.createExpenseInBackend(expense);
 
-      console.log(
-        'Expense created in SQLite:',
-        created
-      );
+      console.log('Expense created in SQLite:', created.id);
 
       await this.router.navigate([
         '/expenses'
@@ -301,7 +469,7 @@ export class CreateExpenseComponent {
           case 400:
 
             this.errorMessage =
-              'Invalid expense data. Please check your entries.';
+              this.apiError(error, 'Invalid expense data. Please check your entries.');
 
             break;
 
